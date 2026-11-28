@@ -1,5 +1,6 @@
 package com.zentrapay.backend.service.card;
 
+import com.zentrapay.backend.entity.UserCardModel;
 import lombok.extern.slf4j.Slf4j;
 import com.zentrapay.backend.entity.CardsModel;
 import com.zentrapay.backend.repository.CardsRepository;
@@ -29,7 +30,7 @@ public class CardsServices {
     public List<CardsDTO> otherCards() {
         return cardsRepository.findAll().stream()
                 .map(card -> new CardsDTO(
-                        card.getCardId(),
+                        card.getId(),
                         card.getName(),
                         card.getBrand(),
                         card.getCardType(),
@@ -48,31 +49,54 @@ public class CardsServices {
     public List<UserCardsDTO> userCards(UUID userId) {
         // Lists the user's own cards together with the card details
         log.info("Loading cards for user {}", userId);
-        List<UserCardsModel> uCards = userCardsRepository.findByUserId(userId);
+        List<UserCardModel> uCards = userCardsRepository.findByUserId(userId);
         if (uCards.isEmpty()) {
             return Collections.emptyList();
         }
         return uCards.stream().map(card -> {
-            CardsModel cInfo = cardsRepository.findByCardId(card.getCardId());
+            CardsModel cInfo = cardsRepository.findByCardId(card.getId());
             return new UserCardsDTO(
                     card.getId(),
                     card.getUserId(),
+                    card.getAccountId(),
                     card.getCardId(),
-                    card.getWalletId(),
-                    card.getProviderId(),
-                    cInfo.getName(),
-                    cInfo.getBrand(),
-                    card.getLast4(),
                     card.getBalance(),
+                    card.getName(),
                     card.getCurrencyCode(),
-                    card.getExpiryMonth(),
-                    card.getExpiryYear(),
+                    card.getProvider(),
+                    card.getLast4(),
+                    card.getBrand(),
+                    card.getType(),
+                    card.getExpMonth(),
+                    card.getExpYear(),
+                    card.getBilling_country(),
+                    card.getIsDefault(),
                     card.getNfcEnabled(),
                     card.getQrEnabled(),
                     card.getStatus(),
                     card.getIssuedAt(),
-                    card.getUpdatedAt()
+                    card.getUpdatedAt(),
+                    card.getLastUsedAt()
             );
         }).toList();
     }
+
+    @Transactional
+    public UserCardModel NewCard() {
+        // CARD CREATION AND LINKING HERE ....
+        return null;
+    }
+
+    @Transactional
+    public boolean deleteCard() {
+        // CARD DELETION HERE ....
+        return true;
+    }
+
+    @Transactional
+    public UserCardModel updateCard() {
+        // CARD UPDATING HERE ....
+        return null;
+    }
+
 }

@@ -9,7 +9,6 @@ import com.zentrapay.backend.service.card.SavedCardChargeService;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
 import com.zentrapay.backend.service.common.Datatypes;
-import com.zentrapay.backend.service.payment.WalletFundingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -58,7 +57,9 @@ public class TopupController {
                 "Checkout created"));
     }
 
-    /** Tops up by charging a saved card; the transaction PIN authorises it. */
+    /**
+     * Tops up by charging a saved card; the transaction PIN authorises it.
+     */
     @PostMapping("/card")
     public ResponseEntity<ApiResponse<TopupVerifyDTO>> card(
             @CurrentUser AuthenticatedUser user, @Valid @RequestBody SavedCardDTOs.ChargeCardRequest request) {

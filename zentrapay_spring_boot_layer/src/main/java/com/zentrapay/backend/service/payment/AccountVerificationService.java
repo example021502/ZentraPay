@@ -1,6 +1,6 @@
 package com.zentrapay.backend.service.payment;
 
-import com.zentrapay.backend.dto.payment.GatewayAccountResult;
+import com.zentrapay.backend.dto.gateway.GatewayAccountResult;
 import com.zentrapay.backend.entity.BanksModel;
 import com.zentrapay.backend.entity.GatewayModel;
 import com.zentrapay.backend.entity.MobileMoneyProvidersModel;

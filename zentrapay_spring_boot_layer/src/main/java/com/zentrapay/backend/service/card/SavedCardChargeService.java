@@ -1,14 +1,12 @@
 package com.zentrapay.backend.service.card;
 
-import com.zentrapay.backend.dto.payment.GatewayChargeStatus;
+import com.zentrapay.backend.dto.gateway.GatewayChargeStatus;
 import com.zentrapay.backend.dto.payment.TopupVerifyDTO;
-import com.zentrapay.backend.entity.GatewayModel;
-import com.zentrapay.backend.entity.UserCardModel;
-import com.zentrapay.backend.entity.TransactionModel;
-import com.zentrapay.backend.entity.UserModel;
+import com.zentrapay.backend.entity.*;
 import com.zentrapay.backend.exception.PaymentGatewayException;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
 import com.zentrapay.backend.repository.UserRepository;
+import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
 import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.service.gateway.FlutterwaveServices;
 import com.zentrapay.backend.service.gateway.GatewayServices;
@@ -16,7 +14,6 @@ import com.zentrapay.backend.service.gateway.PaystackServices;
 import com.zentrapay.backend.service.payment.LedgerOperations;
 import com.zentrapay.backend.service.payment.PaymentWebhookService;
 import com.zentrapay.backend.service.payment.TransactionRecorder;
-import com.zentrapay.backend.service.payment.WalletFundingService;
 import com.zentrapay.backend.service.user.PinService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,8 +39,7 @@ import java.util.UUID;
 public class SavedCardChargeService {
 
     private final UserRepository userRepository;
-    private final FiatWalletRepository fiatWalletRepository;
-    private final FiatAccountRepository fiatAccountRepository;
+    private final AccountsServices accountsServices;
     private final PinService pinService;
     private final CardVaultService cardVaultService;
     private final GatewayServices gatewayServices;
@@ -95,25 +91,22 @@ public class SavedCardChargeService {
                 throw new IllegalArgumentException("This card has expired. Please pay with a new card.");
             }
 
-            FiatWalletModel wallet = fiatWalletRepository.getWalletByUserId(userId)
-                    .orElseThrow(() -> new IllegalArgumentException("No wallet found"));
-            FiatAccountModel account = fiatAccountRepository.findByWalletIdAndCurrencyCode(wallet.getWalletId(), currency)
-                    .orElseThrow(() -> new IllegalArgumentException("You do not have a " + currency + " account yet. Please create one first."));
-            if (!"ACTIVE".equalsIgnoreCase(account.getStatus())) {
+            AccountsModel account = accountsServices.getAccount(userId, currency, null);
+            if (!Datatypes.AccountStatus.ACTIVE.equals(account.getStatus())) {
                 throw new IllegalArgumentException("Your " + currency + " account is " + account.getStatus() + " at the moment");
             }
             draft.setDestinationIdentifier(account.getZentag());
 
             // A token only works on the gateway that issued it
-            gateway = gatewayServices.gatewayByName(Datatypes.PaymentGateway.valueOf(card.getGateway()));
+            gateway = gatewayServices.gatewayByName(Datatypes.PaymentGateway.valueOf(card.getProvider()));
         } catch (RuntimeException e) {
             transactionRecorder.recordFailure(draft, e.getMessage());
             throw e;
         }
 
         TransactionModel txn = ledgerOperations.recordFundingAttempt(draft);
-        String reference = LedgerOperations.gatewayReference(txn);
-        ledgerOperations.assignGateway(txn.getTransactionId(), gateway.getProviderId());
+        String reference = txn.getExternalReferenceId();
+        ledgerOperations.assignGateway(txn.getId(), Datatypes.Gateway.valueOf(gateway.getName()));
 
         GatewayChargeStatus result;
         try {
@@ -122,7 +115,7 @@ public class SavedCardChargeService {
                 case PAYSTACK -> paystackServices.chargeSavedCard(token, user.getEmail(), money, currency, reference);
                 case FLUTTERWAVE -> flutterwaveServices.chargeSavedCard(token, user.getEmail(),
                         user.getCountryCode() == null ? "NG" : user.getCountryCode().toUpperCase(), money, currency, reference);
-                default -> throw new PaymentGatewayException("Cards cannot be charged on " + gateway.getProviderName());
+                default -> throw new PaymentGatewayException("Cards cannot be charged on " + gateway.getName());
             };
         } catch (PaymentGatewayException e) {
             if (e.isOutcomeUnknown()) {
@@ -130,7 +123,7 @@ public class SavedCardChargeService {
                 log.warn("Card charge {}: outcome unknown ({})", reference, e.getMessage());
                 return walletFundingService.verifyTopup(userId, reference);
             }
-            ledgerOperations.failFunding(txn.getTransactionId(), "Card charge refused: " + e.getMessage());
+            ledgerOperations.failFunding(txn.getId(), "Card charge refused: " + e.getMessage());
             throw new PaymentGatewayException("Your card could not be charged. Please try another way to pay.");
         }
 
@@ -138,7 +131,7 @@ public class SavedCardChargeService {
             paymentWebhookService.checkoutPaid(reference, result.amount(), result.currency());
             cardVaultService.markUsed(card.getId());
         } else if (result.finalFailure()) {
-            ledgerOperations.failFunding(txn.getTransactionId(), "Your card was declined");
+            ledgerOperations.failFunding(txn.getId(), "Your card was declined");
         }
         // otherwise the gateway has not settled it yet: still PENDING
 

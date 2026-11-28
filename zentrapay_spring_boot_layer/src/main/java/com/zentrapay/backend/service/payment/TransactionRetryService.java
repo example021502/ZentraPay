@@ -3,6 +3,7 @@ package com.zentrapay.backend.service.payment;
 import com.zentrapay.backend.dto.payment.RetryDTOs.RetryCheckDTO;
 import com.zentrapay.backend.dto.payment.TransactionRequest;
 import com.zentrapay.backend.dto.transaction.TransactionDTO;
+import com.zentrapay.backend.entity.AccountsModel;
 import com.zentrapay.backend.entity.TransactionModel;
 import com.zentrapay.backend.entity.UserModel;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
@@ -63,7 +64,7 @@ public class TransactionRetryService {
         TransactionModel failed = e.failed();
         TransactionRequest request = new TransactionRequest(
                 pin,
-                REF_PREFIX + failed.getTransactionId(),
+                REF_PREFIX + failed.getId(),
                 new TransactionRequest.TransferDetails(failed.getAmount(), failed.getSourceCurrencyCode(), null,
                         failed.getPurpose(), failed.getDestinationCurrencyCode(), null),
                 new TransactionRequest.AppUserDetails(failed.getReceiverId(), failed.getDestinationIdentifier()),
@@ -95,7 +96,7 @@ public class TransactionRetryService {
         }
 
         // Already retried?
-        Optional<TransactionModel> earlier = transactionRepository.findByInternalReferenceId(REF_PREFIX + failed.getTransactionId());
+        Optional<TransactionModel> earlier = transactionRepository.findByInternalReferenceId(REF_PREFIX + failed.getId());
         if (earlier.isPresent()) {
             TransactionModel r = earlier.get();
             boolean failedAgain = r.getStatus() == Datatypes.TransactionStatus.FAILED
@@ -119,7 +120,7 @@ public class TransactionRetryService {
         if (receiver == null) {
             return invalid(failed, sender, "The receiver no longer exists on ZentraPay.");
         }
-        if (receiver.getUserId().equals(sender.getUserId())) {
+        if (receiver.getId().equals(sender.getId())) {
             return invalid(failed, sender, "You cannot send money to yourself.");
         }
         if (receiver.getStatus() != Datatypes.UserStatus.ACTIVE) {
@@ -129,8 +130,8 @@ public class TransactionRetryService {
             return invalid(failed, sender, "The receiver is in another country. Use ZRemit to send them money.");
         }
         try {
-            FiatAccountModel account = paymentServices.resolveReceiverAccount(
-                    receiver.getUserId(), failed.getDestinationIdentifier(), failed.getDestinationCurrencyCode(), true);
+            AccountsModel account = paymentServices.resolveReceiverAccount(
+                    receiver.getId(), failed.getDestinationIdentifier(), failed.getDestinationCurrencyCode(), true);
             if (account == null) {
                 return invalid(failed, sender, "The receiver has no account to receive this payment.");
             }

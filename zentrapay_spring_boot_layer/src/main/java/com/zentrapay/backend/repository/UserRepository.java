@@ -26,8 +26,20 @@ public interface UserRepository extends JpaRepository<UserModel, UUID> {
     //    checking if phone number exist for account creation
     boolean existsByPhoneNumber(String phoneNumber);
 
+    Optional<UserModel> getUserByUserIdOrFirstNameIgnoreCaseAndLastNameIgnoreCaseOrEmailIgnoreCaseOrPhoneNumberAndUserType(
+            @Param("userId") UUID userId,
+            @Param("firstName") String firstName,
+            @Param("lastName") String lastName,
+            @Param("email") String email,
+            @Param("phoneNumber") String phoneNumber,
+            @Param("userType") Datatypes.UserType userType
+    );
+
     //  getting the user details ======
     Optional<UserModel> getUserByUserId(@Param("userId") UUID userId);
+
+    @Query("SELECT u.id FROM UserModel u WHERE u.userType=:userType")
+    List<UUID> getUserIdsByUserType(@Param("userType") Datatypes.UserType userType);
 
     @Query("SELECT u.kycTier FROM UserModel u WHERE u.ud =:userId")
     short getKycTier(UUID userId);

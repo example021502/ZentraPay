@@ -1,8 +1,8 @@
 package com.zentrapay.backend.service.payment;
 
-import com.zentrapay.backend.dto.payment.GatewayAccountResult;
+import com.zentrapay.backend.dto.gateway.GatewayAccountResult;
 import com.zentrapay.backend.dto.payment.PaymentChannelDTO;
-import com.zentrapay.backend.dto.payment.ResolveAccountResponseDTO;
+import com.zentrapay.backend.dto.gateway.ResolveAccountResponseDTO;
 import com.zentrapay.backend.entity.BanksModel;
 import com.zentrapay.backend.entity.PaymentChannel;
 import com.zentrapay.backend.exception.PaymentGatewayException;
@@ -35,7 +35,9 @@ public class PaymentChannelsService {
     private final PaystackServices paystackServices;
     private final FlutterwaveServices flutterwaveServices;
 
-    /** Active channels for a country, optionally only BANK or MOBILE_MONEY. */
+    /**
+     * Active channels for a country, optionally only BANK or MOBILE_MONEY.
+     */
     public List<PaymentChannelDTO> listChannels(String countryCode, String type) {
         List<PaymentChannel> channels = (type == null || type.isBlank())
                 ? paymentChannelRepository.findByCountryCode(countryCode)
@@ -47,7 +49,9 @@ public class PaymentChannelsService {
                 .toList();
     }
 
-    /** Looks up the account holder's name for a bank account number. */
+    /**
+     * Looks up the account holder's name for a bank account number.
+     */
     public ResolveAccountResponseDTO resolveAccount(String channelCode, String accountNumber) {
         PaymentChannel channel = paymentChannelRepository.findById(channelCode)
                 .orElseThrow(() -> new ResourceNotFoundException("Unknown payment channel: " + channelCode));

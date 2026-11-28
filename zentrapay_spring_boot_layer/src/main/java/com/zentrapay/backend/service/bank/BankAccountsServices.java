@@ -1,7 +1,6 @@
 package com.zentrapay.backend.service.bank;
 
 import com.zentrapay.backend.entity.*;
-import com.zentrapay.backend.service.CountriesServices;
 import com.zentrapay.backend.service.DigitalAccounts.CurrenciesServices;
 import com.zentrapay.backend.service.common.Datatypes;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +12,7 @@ import com.zentrapay.backend.dto.bank.AccountsResponseDTO;
 import com.zentrapay.backend.dto.bank.LinkNewBankRequestDTO;
 import com.zentrapay.backend.dto.bank.UserAccountsDTO;
 import com.zentrapay.backend.dto.bank.UserAccountsResponseDTO;
-import com.zentrapay.backend.dto.payment.AfriLinkAccountDTO;
+import com.zentrapay.backend.dto.gateway.AfriLinkAccountDTO;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

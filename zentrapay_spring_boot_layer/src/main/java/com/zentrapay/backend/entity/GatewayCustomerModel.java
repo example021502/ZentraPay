@@ -1,5 +1,6 @@
 package com.zentrapay.backend.entity;
 
+import com.zentrapay.backend.service.common.Datatypes;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
@@ -33,22 +34,26 @@ public class GatewayCustomerModel {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
+
+    @Column(name = "name", nullable = false)
+    private String name;
+
     // The gateway that issued the customer (gateway_providers.provider_id)
-    @Column(name = "gateway_id", nullable = false)
-    private UUID gatewayId;
+    @Column(name = "gateway", nullable = false)
+    private Datatypes.Gateway gateway;
 
     // The code/id the gateway gave us for this customer
-    @Column(name = "gateway_customer_code", nullable = false, length = 128)
+    @Column(name = "gateway_customer_code", nullable = false)
     private String gatewayCustomerCode;
 
     @Column(name = "email", nullable = false)
     private String email;
 
-    @Column(name = "status", nullable = false)
-    private boolean status;
+    @Column(name = "phone_number", nullable = false)
+    private String phoneNumber;
 
-    @Column(name = "currency_code", nullable = false)
-    private String currencyCode;
+    @Column(name = "active", nullable = false)
+    private boolean active;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "metadata", columnDefinition = "jsonb")

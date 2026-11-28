@@ -12,8 +12,10 @@ import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.service.common.Utils;
 import com.zentrapay.backend.service.fx.ExchangeRateService;
 import com.zentrapay.backend.service.CountriesServices;
+import com.zentrapay.backend.service.gateway.GatewayServices;
 import com.zentrapay.backend.service.transaction.TransactionsServices;
 import com.zentrapay.backend.service.user.PinService;
+import com.zentrapay.backend.service.user.UsersService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,11 +31,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PaymentServices {
 
-    private final UserRepository userRepository;
+    private final UsersService usersService;
     private final AccountsServices accountsServices;
     private final TransactionRepository transactionRepository;
     private final LedgerOperations ledgerOperations;
-    private final BankTransferServices bankTransferServices;
+    private final GatewayServices gatewayServices;
     private final ExchangeRateService exchangeRateService;
     private final TransactionsServices transactionsServices;
     private final PinService pinService;
@@ -74,8 +76,7 @@ public class PaymentServices {
             return replay(existing.get(), userId);
         }
 
-        UserModel sender = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        UserModel sender = usersService.getUser(userId);
         try {
             if (sender.getStatus() != Datatypes.UserStatus.ACTIVE) {
                 throw new IllegalArgumentException("Your account is " + sender.getStatus() + " at the moment");
@@ -106,6 +107,7 @@ public class PaymentServices {
      * Everything is the best effort: reading the destination or the receiver must never hide the real error.
      */
     private void recordFailedSend(UserModel sender, TransactionRequest req, Datatypes.TransactionType type, RuntimeException cause, String txnRef) {
+        log.info("===== SAVING A FAILED TRANSACTION... =====");
         try {
             TransactionRequest.TransferDetails transfer = req.transfer();
             String sourceCurrency = transfer.currencyCode() == null ? null : transfer.currencyCode().toUpperCase();
@@ -114,13 +116,13 @@ public class PaymentServices {
             TransactionModel draft = newDraft(sender, req, type, transfer.amount() == null ? BigDecimal.ZERO : money(transfer.amount()),
                     sourceCurrency, destinationCurrency, null);
             if (type == Datatypes.TransactionType.P2P_TRANSFER && req.appUser() != null && req.appUser().userId() != null) {
-                userRepository.findById(req.appUser().userId()).ifPresent(r -> {
-                    draft.setReceiverId(r.getId());
-                    draft.setReceiverName(r.getFirstName() + " " + r.getLastName());
-                    draft.setReceiverEmail(r.getEmail());
-                    draft.setReceiverPhoneNumber(r.getPhoneNumber());
-                });
+                UserModel r = usersService.getUser(req.appUser().userId());
+                draft.setReceiverId(r.getId());
+                draft.setReceiverName(r.getFirstName() + " " + r.getLastName());
+                draft.setReceiverEmail(r.getEmail());
+                draft.setReceiverPhoneNumber(r.getPhoneNumber());
                 draft.setDestinationIdentifier(req.appUser().zentag());
+
             } else if (type == Datatypes.TransactionType.CASH_OUT_BANK && req.bank() != null) {
                 applyDestinationForRecord(draft, sender, req.bank().verificationToken());
             } else if (type == Datatypes.TransactionType.CASH_OUT_MOMO && req.mobileMoney() != null) {
@@ -165,8 +167,7 @@ public class PaymentServices {
         BigDecimal amount = money(transfer.amount());
         String sourceCurrency = transfer.currencyCode().toUpperCase();
         String destinationCurrency = transfer.destinationCurrencyCode();
-        UserModel receiver = userRepository.findById(req.appUser().userId())
-                .orElseThrow(() -> new ResourceNotFoundException("Recipient not found"));
+        UserModel receiver = usersService.getUser(req.appUser().userId());
         if (receiver.getId().equals(sender.getId())) {
             throw new IllegalArgumentException("You cannot send money to yourself");
         }
@@ -200,9 +201,9 @@ public class PaymentServices {
         draft.setReceiverName(receiver.getFirstName() + " " + receiver.getLastName());
         draft.setReceiverEmail(receiver.getEmail());
         draft.setReceiverPhoneNumber(receiver.getPhoneNumber());
-        draft.setDestinationIdentifier(receiverAccount.getZentag());
+        draft.setDestinationIdentifier(accountsServices.getZentag(receiver.getId(), destinationCurrency));
 
-        TransactionModel saved = ledgerOperations.transferBetweenWallets(draft, senderAccount, receiverAccount);
+        TransactionModel saved = ledgerOperations.transferBetweenWallets(draft, senderAccount, accounts);
         log.info("========== PAYMENT DONE: {} SUCCESS ==========", saved.getInternalReferenceId());
         return transactionsServices.toDto(saved, sender.getId());
     }
@@ -212,27 +213,8 @@ public class PaymentServices {
      * (and must belong to the receiver). Otherwise: the receiver's account in the wanted
      * currency, else their default account.
      */
-    public FiatAccountModel resolveReceiverAccount(UUID receiverId, String zentag, String destinationCurrencyCode, boolean checkActiveness) {
-        FiatWalletModel wallet = fiatWalletRepository.getWalletByUserId(receiverId)
-                .orElseThrow(() -> new ResourceNotFoundException("The recipient has no wallet"));
-
-        FiatAccountModel account;
-        if (zentag != null && !zentag.isBlank()) {
-            account = fiatAccountRepository.findByZentag(zentag.trim())
-                    .filter(a -> a.getWalletId().equals(wallet.getWalletId()))
-                    .orElseThrow(() -> new ResourceNotFoundException("Recipient account not found"));
-            if (!destinationCurrencyCode.equalsIgnoreCase(account.getCurrencyCode())) {
-                throw new IllegalArgumentException("The recipient account is in " + account.getCurrencyCode() + ", not " + destinationCurrencyCode.toUpperCase());
-            }
-        } else {
-            account = fiatAccountRepository.findByWalletIdAndCurrencyCode(wallet.getWalletId(), destinationCurrencyCode)
-                    .or(() -> fiatAccountRepository.getDefaultAccountByWalletId(wallet.getWalletId()))
-                    .orElseThrow(() -> new ResourceNotFoundException("The recipient has no account to receive this payment"));
-        }
-        if (checkActiveness && !"ACTIVE".equalsIgnoreCase(account.getStatus())) {
-            throw new IllegalArgumentException("The recipient account cannot receive money at the moment");
-        }
-        return account;
+    public AccountsModel resolveReceiverAccount(UUID receiverId, String zentag, String destinationCurrencyCode, boolean checkActiveness) {
+        return accountsServices.getAccount(receiverId, destinationCurrencyCode, zentag);
     }
 
     // ==================================================================
@@ -262,7 +244,7 @@ public class PaymentServices {
         String accountName = dest.accountName();
 
         log.info("STAGE 2: checking the sender account, balance and limits");
-        FiatAccountModel senderAccount = requireSenderAccount(sender, sourceCurrency, amount, true);
+        AccountsModel senderAccount = requireSenderAccount(sender, sourceCurrency, amount, true);
         checkSendLimit(sender, amount);
 
         log.info("STAGE 3: finding a provider for {} / {} (nothing is debited yet)", dest.destinationName(), DestinationTokenService.mask(dest.accountNumber()));
@@ -313,7 +295,7 @@ public class PaymentServices {
         String accountName = dest.accountName() == null || dest.accountName().isBlank() ? phone : dest.accountName();
 
         log.info("STAGE 2: checking the sender account, balance and limits");
-        FiatAccountModel senderAccount = requireSenderAccount(sender, sourceCurrency, amount, true);
+        AccountsModel senderAccount = requireSenderAccount(sender, sourceCurrency, amount, true);
         checkSendLimit(sender, amount);
 
         log.info("STAGE 3: finding a provider for {} / {} (nothing is debited yet)", dest.destinationName(), DestinationTokenService.mask(phone));
@@ -386,10 +368,8 @@ public class PaymentServices {
     // ==================================================================
 
     // The sender's ACTIVE account in this currency, with enough money (the real guard is the debit itself)
-    private FiatAccountModel requireSenderAccount(UserModel sender, String currency, BigDecimal amount, boolean checkBalance) {
-        FiatWalletModel wallet = fiatWalletRepository.getWalletByUserId(sender.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("No wallet found"));
-        FiatAccountModel account = fiatAccountRepository.findByWalletIdAndCurrencyCode(wallet.getWalletId(), currency)
+    private AccountsModel requireSenderAccount(UserModel sender, String currency, BigDecimal amount, boolean checkBalance) {
+        AccountsModel account = fiatAccountRepository.findByWalletIdAndCurrencyCode(wallet.getWalletId(), currency)
                 .orElseThrow(() -> new IllegalArgumentException("You do not have a " + currency + " account yet. Please create one first."));
         if (checkBalance && !"ACTIVE".equalsIgnoreCase(account.getStatus())) {
             throw new IllegalArgumentException("Your " + currency + " account is " + account.getStatus() + " at the moment");

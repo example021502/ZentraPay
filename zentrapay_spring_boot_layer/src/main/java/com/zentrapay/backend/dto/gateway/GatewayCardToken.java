@@ -1,4 +1,4 @@
-package com.zentrapay.backend.dto.payment;
+package com.zentrapay.backend.dto.gateway;
 
 /**
  * The reusable card a gateway reports after a successful card payment: its token plus the display

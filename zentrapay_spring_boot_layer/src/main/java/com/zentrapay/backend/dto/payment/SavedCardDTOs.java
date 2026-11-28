@@ -1,5 +1,6 @@
 package com.zentrapay.backend.dto.payment;
 
+import com.zentrapay.backend.service.common.Datatypes;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -8,7 +9,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-/** Request / response shapes of the saved-card endpoints. The gateway token is never sent to the app. */
+/**
+ * Request / response shapes of the saved-card endpoints. The gateway token is never sent to the app.
+ */
 public final class SavedCardDTOs {
 
     private SavedCardDTOs() {
@@ -19,12 +22,14 @@ public final class SavedCardDTOs {
      *
      * @param expired true once the expiry month has passed: such a card cannot be charged
      */
-    public record SavedCardDTO(UUID id, String gateway, String brand, String cardType, String last4, String bank,
+    public record SavedCardDTO(UUID id, String provider, String brand, Datatypes.CardType cardType, String last4,
                                Integer expMonth, Integer expYear, boolean isDefault, boolean expired,
                                LocalDateTime createdAt, LocalDateTime lastUsedAt) {
     }
 
-    /** POST /api/topup/card - top up the wallet by charging a saved card. */
+    /**
+     * POST /api/topup/card - top up the wallet by charging a saved card.
+     */
     public record ChargeCardRequest(
             @NotNull(message = "Choose a card") UUID cardId,
             @NotNull(message = "Amount is required")

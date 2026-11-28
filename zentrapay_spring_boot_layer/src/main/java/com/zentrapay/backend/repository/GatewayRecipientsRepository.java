@@ -1,7 +1,9 @@
 package com.zentrapay.backend.repository;
 
 import com.zentrapay.backend.entity.GatewayRecipientsModel;
+import com.zentrapay.backend.service.common.Datatypes;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -11,7 +13,15 @@ import java.util.UUID;
  */
 public interface GatewayRecipientsRepository extends JpaRepository<GatewayRecipientsModel, Long> {
 
-    /** The recipient already registered on this gateway for exactly this destination, if any. */
-    Optional<GatewayRecipientsModel> findByUserIdAndGatewayIdAndCheckoutTypeAndChannelCodeAndAccountIdentifier(
-            UUID userId, UUID gatewayId, String checkoutType, String channelCode, String accountIdentifier);
+    /**
+     * The recipient already registered on this gateway for exactly this destination, if any.
+     */
+    Optional<GatewayRecipientsModel> findRecipientByAccountNameAndAccountIdentifierAndChannelCodeAndCurrencyCodeAndInstitutionName(
+            String accountName,
+            String accountIdentifier,
+            String channelCode,
+            String currencyCode,
+            String institutionName
+    );
 }
+

@@ -52,7 +52,7 @@ public class AccountsModel {
 
     // Provisioning or lifecycle state of the virtual account (e.g., ACTIVE, PENDING, INACTIVE, SUSPENDED).
     @Column(name = "status", nullable = false, length = 30)
-    private String status;
+    private Datatypes.AccountStatus status = Datatypes.AccountStatus.ACTIVE;
 
     // Virtual account classification or rail type (e.g., INDIVIDUAL, DYNAMIC, STATIC, NUBAN).
     @Column(name = "account_type", nullable = false, length = 40)

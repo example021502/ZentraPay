@@ -1,6 +1,7 @@
 package com.zentrapay.backend.service.common;
 
 
+import com.fasterxml.jackson.annotation.JsonValue;
 import lombok.Getter;
 
 public class Datatypes {
@@ -40,10 +41,20 @@ public class Datatypes {
 
     //CHALLENGES STATUS TYPES
     public enum ChallengeStatus {
-        IN_PROGRESS,
-        COMPLETED,
-        FAILED,
-        ABANDONED
+        IN_PROGRESS("in_progress"),
+        COMPLETED("completed"),
+        FAILED("failed"),
+        ABANDONED("abandoned");
+
+        private final String status;
+
+        ChallengeStatus(String status) {
+            this.status = status;
+        }
+
+        public String getChallengeStatus() {
+            return status;
+        }
     }
 
     public enum CardForm {
@@ -66,12 +77,23 @@ public class Datatypes {
     // PENDING   = gateway accepted it, waiting for the webhook
     // SUCCESS / FAILED / EXPIRED are final; REVERSED = a settled payout the gateway later took back (refunded)
     public enum TransactionStatus {
-        INITIATED,
-        PENDING,
-        SUCCESS,
-        FAILED,
-        REVERSED,
-        EXPIRED
+        INITIATED("initiated"),
+        PENDING("pending"),
+        SUCCESS("success"),
+        RECEIVED("received"),
+        FAILED("failed"),
+        REVERSED("reversed"),
+        EXPIRED("expired");
+
+        private final String status;
+
+        TransactionStatus(String status) {
+            this.status = status;
+        }
+
+        public String getTransactionStatus() {
+            return status;
+        }
     }
 
     //    RECIPIENT TYPES
@@ -125,47 +147,50 @@ public class Datatypes {
         }
 
     }
-
-    //PAYMENT GATEWAYS
-    public enum PaymentGateway {
-        PAYSTACK,
-        FLUTTERWAVE,
-        ONAFRIQ
-    }
-
+    
     public enum TransactionType {
         // Comment: Funding the system (User depositing money via external payment gateways)
-        CASH_IN_MOMO,
-        CASH_IN_BANK,
-        CASH_IN_CARD,
+        CASH_IN_MOMO("cash_in_momo"),
+        CASH_IN_BANK("cash_in_bank"),
+        CASH_IN_CARD("cash_in_card"),
 
         // Comment: Disbursing money out of the system to external rails
-        CASH_OUT_MOMO,
-        CASH_OUT_BANK,
+        CASH_OUT_MOMO("cash_out_momo"),
+        CASH_OUT_BANK("cash_out_bank"),
 
         // Comment: Paying a bill (electricity, TV, airtime ...) through a gateway
-        BILL_PAYMENT,
+        BILL_PAYMENT("bill_payment"),
         // Comment: Internal ledger movements between user wallets
-        P2P_TRANSFER,
+        P2P_TRANSFER("p2p_transfer"),
 
         // funding user wallet account
-        WALLET_FUNDING,
+        WALLET_FUNDING("wallet_funding"),
 
         // Comment: Money moved between a wallet account and one of the user's savings goals
-        SAVINGS_DEPOSIT,
-        SAVINGS_WITHDRAWAL,
+        SAVINGS_DEPOSIT("savings_deposit"),
+        SAVINGS_WITHDRAWAL("savings_withdrawal"),
 
         // Comment: Money moved between a wallet account and a ZInvest position (buy / sell)
-        INVESTMENT_BUY,
-        INVESTMENT_SELL,
+        INVESTMENT_BUY("investment_buy"),
+        INVESTMENT_SELL("investment_sell"),
 
         // Comment: Micro-loans - the loan paid into the wallet, and the user paying it back
-        LOAN_DISBURSEMENT,
-        LOAN_REPAYMENT,
+        LOAN_DISBURSEMENT("loan_disbursement"),
+        LOAN_REPAYMENT("loan_repayment"),
 
         // Comment: Platform operational adjustments, fees, and refunds
-        PLATFORM_FEE,
-        REFUND
+        PLATFORM_FEE("platform_fee"),
+        REFUND("refund");
+
+        private final String type;
+
+        TransactionType(String type) {
+            this.type = type;
+        }
+
+        public String getTransactionType() {
+            return type;
+        }
     }
 
     // LEDGER ENTRY TYPES
@@ -385,9 +410,17 @@ public class Datatypes {
 
     }
 
+    // Canonical notification categories for ZentraPay user inbox and alert routing
     public enum NotificationTypes {
         CREDIT("credit"),
-        DEBIT("debit");
+        DEBIT("debit"),
+        PAYOUT_INITIATED("payout_initiated"),
+        PAYOUT_COMPLETED("payout_completed"),
+        PAYOUT_FAILED("payout_failed"),
+        SECURITY_ALERT("security_alert"),
+        KYC_UPDATE("kyc_update"),
+        RECIPIENT_ADDED("recipient_added"),
+        SYSTEM("system");
 
         private final String type;
 
@@ -395,10 +428,11 @@ public class Datatypes {
             this.type = type;
         }
 
-        public String getNotificationTypes() {
+        // Returns the lowercase wire value for JSON serialization and database mapping
+        @JsonValue
+        public String getType() {
             return type;
         }
-
     }
 
     public enum CardType {

@@ -13,7 +13,7 @@ public record NotificationDTO(
         UUID notificationId,
         String title,
         String message,
-        Datatypes.NotificationTypes type,
+        Datatypes.NotificationType type,
         String referenceId,
         boolean isRead,
         LocalDateTime createdAt

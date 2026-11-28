@@ -17,7 +17,7 @@ public record PayRequestDTO(
         @NotNull(message = "providerId is required")
         UUID providerId,
 
-        @NotBlank(message = "customerReference is required")
+        @NotBlank(message = "customer Reference is required")
         String customerReference,
 
         @NotBlank(message = "Account name is required")

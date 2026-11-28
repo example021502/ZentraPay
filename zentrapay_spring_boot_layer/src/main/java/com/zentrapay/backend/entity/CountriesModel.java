@@ -1,5 +1,6 @@
 package com.zentrapay.backend.entity;
 
+import com.zentrapay.backend.service.common.Datatypes;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -29,6 +30,9 @@ public class CountriesModel {
 
     @Column(name = "dial_code", length = 6)
     private String dialCode;
+
+    @Column(name = "gateway", length = 6)
+    private Datatypes.Gateway gateway;
 
     @Column(name = "active", nullable = false)
     private boolean active;

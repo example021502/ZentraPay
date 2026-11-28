@@ -1,19 +1,20 @@
 package com.zentrapay.backend.service.card;
 
-import com.zentrapay.backend.dto.payment.GatewayCardToken;
-import com.zentrapay.backend.dto.payment.GatewayChargeStatus;
+import com.zentrapay.backend.dto.gateway.GatewayCardToken;
+import com.zentrapay.backend.dto.gateway.GatewayChargeStatus;
 import com.zentrapay.backend.dto.payment.SavedCardDTOs.SavedCardDTO;
 import com.zentrapay.backend.entity.GatewayModel;
 import com.zentrapay.backend.entity.UserCardModel;
 import com.zentrapay.backend.entity.TransactionModel;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
-import com.zentrapay.backend.repository.SavedCardRepository;
+import com.zentrapay.backend.repository.UserCardsRepository;
 import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.service.common.Utils;
 import com.zentrapay.backend.service.gateway.FlutterwaveServices;
 import com.zentrapay.backend.service.gateway.GatewayServices;
 import com.zentrapay.backend.service.gateway.PaystackServices;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,7 +22,6 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -42,6 +42,7 @@ import java.util.UUID;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class CardVaultService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -50,27 +51,11 @@ public class CardVaultService {
      */
     private static final int MAX_CARDS = 10;
 
-    private final SavedCardRepository savedCardRepository;
+    private final UserCardsRepository userCardsRepository;
     private final GatewayServices gatewayServices;
     private final PaystackServices paystackServices;
     private final FlutterwaveServices flutterwaveServices;
     private final SecretKeySpec key;
-
-    public CardVaultService(SavedCardRepository savedCardRepository, GatewayServices gatewayServices,
-                            PaystackServices paystackServices, FlutterwaveServices flutterwaveServices,
-                            @Value("${app.jwt.secret}") String secret) {
-        this.savedCardRepository = savedCardRepository;
-        this.gatewayServices = gatewayServices;
-        this.paystackServices = paystackServices;
-        this.flutterwaveServices = flutterwaveServices;
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(("zentrapay-saved-card|" + secret).getBytes(StandardCharsets.UTF_8));
-            this.key = new SecretKeySpec(digest, "AES");
-        } catch (Exception e) {
-            throw new IllegalStateException("Could not initialise the card vault", e);
-        }
-    }
 
     // ------------------------------------------------------------------
     // Reading / managing
@@ -78,7 +63,7 @@ public class CardVaultService {
 
     @Transactional(readOnly = true)
     public List<SavedCardDTO> myCards(UUID userId) {
-        return savedCardRepository.findByUserIdAndStatusOrderByIsDefaultDescCreatedAtDesc(userId, "ACTIVE").stream()
+        return userCardsRepository.findByUserIdAndStatusOrderByIsDefaultDescCreatedAtDesc(userId, "ACTIVE").stream()
                 .map(CardVaultService::toDto)
                 .toList();
     }
@@ -88,22 +73,22 @@ public class CardVaultService {
      */
     @Transactional(readOnly = true)
     public UserCardModel activeCard(UUID userId, UUID cardId) {
-        return savedCardRepository.findByIdAndUserId(cardId, userId)
-                .filter(c -> "ACTIVE".equals(c.getStatus()))
+        return userCardsRepository.findByIdAndUserId(cardId, userId)
+                .filter(c -> Datatypes.CardStatus.ACTIVE.equals(c.getStatus()))
                 .orElseThrow(() -> new ResourceNotFoundException("Card not found"));
     }
 
     @Transactional
     public SavedCardDTO makeDefault(UUID userId, UUID cardId) {
         UserCardModel card = activeCard(userId, cardId);
-        for (UserCardModel other : savedCardRepository.findByUserIdAndStatusOrderByIsDefaultDescCreatedAtDesc(userId, "ACTIVE")) {
+        for (UserCardModel other : userCardsRepository.findByUserIdAndStatusOrderByIsDefaultDescCreatedAtDesc(userId, "ACTIVE")) {
             boolean shouldBeDefault = other.getId().equals(card.getId());
             if (Boolean.TRUE.equals(other.getIsDefault()) != shouldBeDefault) {
                 other.setIsDefault(shouldBeDefault);
-                savedCardRepository.save(other);
+                userCardsRepository.save(other);
             }
         }
-        return toDto(savedCardRepository.findById(card.getId()).orElse(card));
+        return toDto(userCardsRepository.findById(card.getId()).orElse(card));
     }
 
     /**
@@ -113,25 +98,25 @@ public class CardVaultService {
     public void remove(UUID userId, UUID cardId) {
         UserCardModel card = activeCard(userId, cardId);
         boolean wasDefault = Boolean.TRUE.equals(card.getIsDefault());
-        card.setStatus("REMOVED");
+        card.setStatus(Datatypes.CardStatus.REMOVED);
         card.setIsDefault(false);
         card.setTokenEncrypted("");
-        savedCardRepository.save(card);
+        userCardsRepository.save(card);
         if (wasDefault) {
-            savedCardRepository.findByUserIdAndStatusOrderByIsDefaultDescCreatedAtDesc(userId, "ACTIVE").stream()
+            userCardsRepository.findByUserIdAndStatusOrderByIsDefaultDescCreatedAtDesc(userId, "ACTIVE").stream()
                     .findFirst()
                     .ifPresent(next -> {
                         next.setIsDefault(true);
-                        savedCardRepository.save(next);
+                        userCardsRepository.save(next);
                     });
         }
     }
 
     @Transactional
     public void markUsed(UUID cardId) {
-        savedCardRepository.findById(cardId).ifPresent(c -> {
+        userCardsRepository.findById(cardId).ifPresent(c -> {
             c.setLastUsedAt(LocalDateTime.now());
-            savedCardRepository.save(c);
+            userCardsRepository.save(c);
         });
     }
 
@@ -152,7 +137,7 @@ public class CardVaultService {
             }
             GatewayModel gateway = gatewayServices.gatewayById(txn.getGatewayId());
             String reference = txn.getExternalReferenceId() != null ? txn.getExternalReferenceId()
-                    : com.zentrapay.backend.service.payment.LedgerOperations.gatewayReference(txn);
+                    : Utils.getRandomId("zp_");
             GatewayChargeStatus charge = switch (gatewayServices.nameOf(gateway)) {
                 case PAYSTACK -> paystackServices.chargeStatus(reference);
                 case FLUTTERWAVE -> flutterwaveServices.chargeStatus(reference);
@@ -170,40 +155,39 @@ public class CardVaultService {
             save(txn.getReceiverId(), card);
         } catch (RuntimeException e) {
             log.warn("Card vault: could not save the card for transaction {}: {}",
-                    txn == null ? null : txn.getTransactionId(), e.getMessage());
+                    txn.getId(), e.getMessage());
         }
     }
 
     @Transactional
     public UserCardModel save(UUID userId, GatewayCardToken card) {
-        UserCardModel row = savedCardRepository.findByUserIdAndGatewayAndSignature(userId, card.gateway(), card.signature())
+        UserCardModel row = userCardsRepository.findByUserIdAndGatewayAndSignature(userId, card.gateway(), card.signature())
                 .orElse(null);
         if (row == null) {
-            if (savedCardRepository.countByUserIdAndStatus(userId, "ACTIVE") >= MAX_CARDS) {
+            if (userCardsRepository.countByUserIdAndStatus(userId, "ACTIVE") >= MAX_CARDS) {
                 log.info("Card vault: user {} already keeps {} cards - not saving another", userId, MAX_CARDS);
                 return null;
             }
             row = new UserCardModel();
             row.setUserId(userId);
-            row.setGateway(card.gateway());
+            row.setProvider(card.gateway());
             row.setSignature(card.signature());
         }
-        boolean first = savedCardRepository.countByUserIdAndStatus(userId, "ACTIVE") == 0;
+        boolean first = userCardsRepository.countByUserIdAndStatus(userId, "ACTIVE") == 0;
         row.setTokenEncrypted(encrypt(card.token()));
         row.setLast4(card.last4());
         row.setBrand(card.brand());
-        row.setCardType(card.cardType());
-        row.setBank(card.bank());
+        row.setType(Datatypes.CardType.valueOf(card.cardType()));
         row.setExpMonth(card.expMonth());
         row.setExpYear(card.expYear());
-        row.setCountryCode(card.countryCode());
-        if (!"ACTIVE".equals(row.getStatus()) || row.getId() == null) {
-            row.setStatus("ACTIVE");
+        row.setBilling_country(card.countryCode());
+        if (!Datatypes.CardStatus.ACTIVE.equals(row.getStatus()) || row.getId() == null) {
+            row.setStatus(Datatypes.CardStatus.ACTIVE);
         }
         if (first) {
             row.setIsDefault(true);
         }
-        UserCardModel saved = savedCardRepository.save(row);
+        UserCardModel saved = userCardsRepository.save(row);
         log.info("Card vault: saved card ending {} for user {} on {}", card.last4(), userId, card.gateway());
         return saved;
     }
@@ -243,9 +227,9 @@ public class CardVaultService {
     }
 
     private static SavedCardDTO toDto(UserCardModel c) {
-        return new SavedCardDTO(c.getId(), c.getGateway(), c.getBrand(), c.getCardType(), c.getLast4(), c.getBank(),
+        return new SavedCardDTO(c.getId(), c.getProvider(), c.getBrand(), c.getType(), c.getLast4(),
                 c.getExpMonth(), c.getExpYear(), Boolean.TRUE.equals(c.getIsDefault()), isExpired(c),
-                c.getCreatedAt(), c.getLastUsedAt());
+                c.getIssuedAt(), c.getLastUsedAt());
     }
 
     // AES-256-GCM, random IV in front of the ciphertext, Base64

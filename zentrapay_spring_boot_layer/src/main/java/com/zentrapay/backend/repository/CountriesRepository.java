@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface CountriesRepository extends JpaRepository<CountriesModel, UUID> {
-    CountriesModel getCountryByCode(@Param("code") String code);
+    Optional<CountriesModel> getCountryByCodeIgnoreCase(@Param("code") String code);
 
     @Query("SELECT c.name FROM CountriesModel c WHERE c.code = :code")
     String getCountryNameByCode(String code);

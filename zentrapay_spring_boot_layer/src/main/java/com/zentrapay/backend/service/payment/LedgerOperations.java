@@ -11,6 +11,7 @@ import com.zentrapay.backend.repository.NotificationRepository;
 import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
 import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.service.common.NanoIdGenerator;
+import com.zentrapay.backend.service.common.Utils;
 import com.zentrapay.backend.service.transaction.TransactionsServices;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -168,9 +169,9 @@ public class LedgerOperations {
      * (or SUCCESS if the gateway already says delivered).
      */
     @Transactional
-    public TransactionModel markSubmitted(UUID transactionId, UUID gatewayId, boolean settled) {
+    public TransactionModel markSubmitted(UUID transactionId, Datatypes.Gateway gateway, boolean settled) {
         TransactionModel txn = lock(transactionId);
-        txn.setGatewayId(gatewayId);
+        txn.setGateway(gateway);
         if (txn.getStatus() == Datatypes.TransactionStatus.INITIATED) {
             txn.setStatus(settled ? Datatypes.TransactionStatus.SUCCESS : Datatypes.TransactionStatus.PENDING);
             if (settled) {
@@ -184,9 +185,9 @@ public class LedgerOperations {
      * Records which gateway is handling the payout (used before the call, so reconciliation knows where to look).
      */
     @Transactional
-    public void assignGateway(UUID transactionId, UUID gatewayId) {
+    public void assignGateway(UUID transactionId, Datatypes.Gateway gateway) {
         TransactionModel txn = lock(transactionId);
-        txn.setGatewayId(gatewayId);
+        txn.setGateway(gateway);
         transactionsServices.save(txn);
     }
 
@@ -357,11 +358,9 @@ public class LedgerOperations {
      */
     @Transactional
     public TransactionModel recordFundingAttempt(TransactionModel draft) {
-        draft.setEntryId(NanoIdGenerator.generate("ENT_", 21));
+        draft.setEntryId(Utils.getEntryId());
         draft.setStatus(Datatypes.TransactionStatus.PENDING);
-        TransactionModel txn = transactionsServices.save(draft);
-        txn.setExternalReferenceId(gatewayReference(txn));
-        return txn;
+        return transactionsServices.save(draft);
     }
 
     /**
@@ -517,11 +516,6 @@ public class LedgerOperations {
     private String successMessage(TransactionModel txn) {
         return "Your transfer of " + txn.getSourceCurrencyCode() + " " + txn.getAmount().toPlainString()
                 + " to " + txn.getReceiverName() + " was successful.";
-    }
-
-    // Generates a gateway reference from the persisted transaction ID
-    private String gatewayReference(TransactionModel txn) {
-        return "zp-" + txn.getId();
     }
 
     // Column limits are 255 (narration, failure reason) and 500 (notification message)

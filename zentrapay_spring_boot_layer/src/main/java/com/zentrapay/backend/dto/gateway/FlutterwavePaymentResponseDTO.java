@@ -1,4 +1,4 @@
-package com.zentrapay.backend.dto.payment;
+package com.zentrapay.backend.dto.gateway;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
@@ -14,5 +14,6 @@ public record FlutterwavePaymentResponseDTO(
         PaymentData data
 ) {
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record PaymentData(String link) {}
+    public record PaymentData(String link) {
+    }
 }

@@ -24,6 +24,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -264,11 +265,34 @@ public class UsersService {
     }
 
     @Transactional(readOnly = true)
-    public UserModel getUser(UUID userId) {
-        return users.getUserByUserId(userId)
+    public UserModel getUser(
+            UUID userId,
+            String firstName,
+            String lastName,
+            String email,
+            String phoneNumber,
+            Datatypes.UserType type) {
+        return users.getUserByUserIdOrFirstNameIgnoreCaseAndLastNameIgnoreCaseOrEmailIgnoreCaseOrPhoneNumberAndUserType(
+                        userId,
+                        firstName,
+                        lastName,
+                        email,
+                        phoneNumber,
+                        type
+                )
                 .orElseThrow(
                         () -> new RuntimeException("User now found.")
                 );
+    }
+
+    @Transactional(readOnly = true)
+    public UserModel getUser(UUID userId) {
+        return users.getUserByUserId(userId).orElseThrow(() -> new RuntimeException("User not found."));
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> getUserIdsByType(Datatypes.UserType type) {
+        return users.getUserIdsByUserType(type);
     }
 
     @Transactional(readOnly = true)

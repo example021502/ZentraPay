@@ -62,7 +62,7 @@ class BankTransferGatewayOrderTest {
 
         // Creating the customer / recipient works on either gateway
         when(gatewayServices.getOrCreateCustomer(any(), any())).thenReturn(mock(GatewayCustomerModel.class));
-        when(gatewayServices.getOrCreateRecipient(any(), any())).thenReturn(mock(GatewayRecipientsModel.class));
+        when(gatewayServices.getRecipient(any(), any())).thenReturn(mock(GatewayRecipientsModel.class));
     }
 
     @Test

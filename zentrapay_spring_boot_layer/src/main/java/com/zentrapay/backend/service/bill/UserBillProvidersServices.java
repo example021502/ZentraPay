@@ -25,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -126,7 +127,7 @@ public class UserBillProvidersServices {
 
         // 1.) Check idempotency and replay prior payment if already initiated
         if (checkIdempotencyExists(request.idempotencyKey())) {
-            return ReplayBillPayment(request, userId);
+            return replayBillPayment(request, userId);
         }
 
         // Validate user status, PIN, sender eligibility, KYC, and transaction limits
@@ -172,19 +173,32 @@ public class UserBillProvidersServices {
 
         // Save initial draft transaction record
         TransactionModel draft = transactionsServices.addNew(
+                Utils.getRandomId(Utils.getInternalReferencePrefix),
+                null,
+                null,
                 request.idempotencyKey(),
                 amount,
+                null,
+                null,
+                null,
                 sourceCurrencyCode,
                 userBillProvider.getCurrencyCode(),
                 amount,
-                "Bill Payment for " + userBillProvider.getLabel() + "(" + userBillProvider.getCustomerName() + ")",
+                Datatypes.TransactionStatus.PENDING,
+                Datatypes.TransactionType.BILL_PAYMENT,
+                null,
                 userId,
                 user.getFirstName() + " " + user.getLastName(),
                 user.getEmail(),
                 user.getPhoneNumber(),
-                customer,
-                provider.getName(),
-                provider.getId()
+                null,
+                request.accountName(),
+                null,
+                null,
+                request.customerReference(),
+                "Bill Payment for " + userBillProvider.getLabel() + "(" + userBillProvider.getCustomerName() + ")",
+                null,
+                null
         );
 
         // Post double-entry debit leg for the sender account
@@ -264,7 +278,7 @@ public class UserBillProvidersServices {
             if (e.isOutcomeUnknown()) {
                 // Keep funds held in pending clearing and mark submitted as unsettled for reconciliation
                 log.warn("Bill payment {} outcome UNKNOWN - kept PENDING: {}", draft.getInternalReferenceId(), e.getMessage());
-                draft = ledgerOperations.markSubmitted(draft.getId(), provider.getId(), false);
+                draft = ledgerOperations.markSubmitted(draft.getId(), Datatypes.Gateway.valueOf(provider.getName()), false);
                 billPayment.setStatus(Datatypes.TransactionStatus.PENDING);
                 billPaymentRepository.save(billPayment);
             } else {
@@ -397,46 +411,34 @@ public class UserBillProvidersServices {
     // Replay existing payment state for duplicate idempotency keys without re-running ledger mutations
     @Transactional(readOnly = true)
     public PayResponseDTO replayBillPayment(PayRequestDTO req, UUID userId) {
-        if (req == null || req.idempotencyKey() == null || req.idempotencyKey().isBlank()) {
-            throw new IllegalArgumentException("Idempotency key is required for replay");
-        }
+
         if (userId == null) {
             throw new IllegalArgumentException("User ID is required for replay");
         }
 
         // Look up the existing payment record associated with this idempotency key
         TransactionModel existingTx = transactionsServices
-                .findByIdempotencyKey(req.idempotencyKey().trim())
-                .orElseThrow(() -> new IllegalStateException(
-                        "No existing bill payment found for idempotency key: " + req.getIdempotencyKey()
-                ));
+                .getTransactionByIdempotencyKey(req.idempotencyKey().trim());
 
         // Ensure the caller owns the original transaction
-        if (!userId.equals(existingTx.getUserId())) {
+        if (!userId.equals(existingTx.getSenderId())) {
             throw new SecurityException("Idempotency key belongs to a different user");
         }
 
         // Guard against reusing the same idempotency key with a conflicting amount or currency
-        if (req.getAmount() != null && existingTx.getAmount() != null
-                && existingTx.getAmount().compareTo(req.getAmount()) != 0) {
+        if (req.amount() != null && existingTx.getAmount() != null
+                && existingTx.getAmount().compareTo(req.amount()) != 0) {
             throw new IllegalStateException("Idempotency key reused with a different amount");
         }
-        if (req.getCurrencyCode() != null && existingTx.getCurrencyCode() != null
-                && !existingTx.getCurrencyCode().equalsIgnoreCase(req.getCurrencyCode().trim())) {
+        if (req.currencyCode() != null && existingTx.getSourceCurrencyCode() != null
+                && !existingTx.getSourceCurrencyCode().equalsIgnoreCase(req.currencyCode().trim())) {
             throw new IllegalStateException("Idempotency key reused with a different currency");
         }
 
-        // Map the persisted transaction state back into PayResponseDTO without touching accounts or ledger_entries
-        return PayResponseDTO.builder()
-                .transactionId(existingTx.getId())
-                .idempotencyKey(existingTx.getIdempotencyKey())
-                .gateway(existingTx.getGateway())
-                .currencyCode(existingTx.getCurrencyCode())
-                .amount(existingTx.getAmount())
-                .status(existingTx.getStatus())
-                .providerReference(existingTx.getProviderReference())
-                .message("Replayed existing payment state: " + existingTx.getStatus())
-                .build();
+        /**
+         * TO BE FINISHED LATER....
+         * */
+        return null;
     }
     // ==================================================================
     // History

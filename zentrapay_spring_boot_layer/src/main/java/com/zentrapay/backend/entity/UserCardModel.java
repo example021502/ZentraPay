@@ -6,6 +6,7 @@ import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -41,6 +42,26 @@ public class UserCardModel {
     @Column(name = "user_id", nullable = false, updatable = false)
     private UUID userId;
 
+    // Linked account id
+    @Column(name = "account_id", nullable = false, updatable = false)
+    private UUID accountId;
+
+    // card reference to the cards table.
+    @Column(name = "card_id", nullable = false, updatable = false)
+    private UUID cardId;
+
+    // card reference to the cards table.
+    @Column(name = "balance", nullable = false, updatable = false)
+    private BigDecimal balance;
+
+    // card name
+    @Column(name = "name", nullable = false)
+    private String name;
+
+    // card reference to the cards table.
+    @Column(name = "currency_code", nullable = false, updatable = false)
+    private String currencyCode;
+
     // Payment gateway / token provider code (e.g., PAYSTACK, FLUTTERWAVE).
     @Column(name = "provider", nullable = false, length = 20, updatable = false)
     private String provider;
@@ -62,12 +83,8 @@ public class UserCardModel {
     private String brand;
 
     // Card funding type (e.g., DEBIT, CREDIT, PREPAID).
-    @Column(name = "card_type", nullable = false)
-    private Datatypes.CardType cardType = Datatypes.CardType.DEBIT;
-
-    // Issuing bank name reported by the gateway.
-    @Column(name = "bank", length = 100)
-    private String bank;
+    @Column(name = "type", nullable = false)
+    private Datatypes.CardType type = Datatypes.CardType.DEBIT;
 
     // Two-digit or numeric card expiration month (1-12).
     @Column(name = "exp_month")
@@ -78,12 +95,20 @@ public class UserCardModel {
     private Integer expYear;
 
     // ISO country code associated with the card (e.g., KE, NG, GH).
-    @Column(name = "country_code", length = 3)
-    private String countryCode;
+    @Column(name = "billing_country", length = 3)
+    private String billing_country;
 
     // Indicates whether this card is pre-selected by default for card charges.
     @Column(name = "is_default", nullable = false)
     private Boolean isDefault = false;
+
+    // Near field connections enabled for electromagnetic payment systems
+    @Column(name = "nfc_enabled", nullable = false)
+    private Boolean nfcEnabled = false;
+
+    // system can create a qr code for this card
+    @Column(name = "qr_enabled", nullable = false)
+    private Boolean qrEnabled = false;
 
     // Card lifecycle state: ACTIVE or REMOVED (retained for auditability, never charged when REMOVED).
     @Column(name = "status", nullable = false, length = 20)
@@ -91,8 +116,8 @@ public class UserCardModel {
 
     // Timestamp when the card token was saved.
     @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
+    @Column(name = "issued_at", nullable = false, updatable = false)
+    private LocalDateTime issuedAt;
 
     // Timestamp automatically updated when card metadata, default flag, or status changes.
     @UpdateTimestamp

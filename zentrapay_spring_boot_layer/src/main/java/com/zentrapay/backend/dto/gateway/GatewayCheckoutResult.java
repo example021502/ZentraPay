@@ -1,4 +1,4 @@
-package com.zentrapay.backend.dto.payment;
+package com.zentrapay.backend.dto.gateway;
 
 /**
  * Neutral result of "start a hosted checkout" on any gateway.

@@ -4,6 +4,8 @@ import com.zentrapay.backend.dto.converter.ConverterDTOs.*;
 import com.zentrapay.backend.entity.ConversionModel;
 import com.zentrapay.backend.repository.ConversionRepository;
 import com.zentrapay.backend.service.CountriesServices;
+import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
+import com.zentrapay.backend.service.DigitalAccounts.CurrenciesServices;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -27,10 +29,9 @@ import java.util.UUID;
 public class ConverterService {
 
     private final ExchangeRateService exchangeRateService;
-    private final CountriesServices countriesServices;
+    private final CurrenciesServices currenciesServices;
     private final ConversionRepository conversionRepository;
-    private final FiatWalletRepository fiatWalletRepository;
-    private final FiatAccountRepository fiatAccountRepository;
+    private final AccountsServices accountsServices;
 
     /**
      * The rate from {@code base} to every supported currency that has a rate.
@@ -38,7 +39,7 @@ public class ConverterService {
     public RatesDTO rates(String base) {
         String baseCode = base.trim().toUpperCase();
         Map<String, String> rates = new LinkedHashMap<>();
-        for (String currency : countriesServices.supportedCurrencyCodes()) {
+        for (String currency : currenciesServices.getCurrenciesCodes()) {
             if (currency.equalsIgnoreCase(baseCode)) {
                 continue;
             }
@@ -66,8 +67,8 @@ public class ConverterService {
         row.setUserId(userId);
         row.setFromCurrencyCode(from);
         row.setToCurrencyCode(to);
-        row.setAmount(request.amount());
-        row.setConvertedAmount(converted);
+        row.setFromAmount(request.amount());
+        row.setToAmount(converted);
         row.setRate(rate);
         conversionRepository.save(row);
         return new ConvertResponseDTO(converted, rate);
@@ -75,10 +76,9 @@ public class ConverterService {
 
     // Refuses (naming the missing currencies) unless the user holds a wallet account in each one
     private void requireWalletAccounts(UUID userId, String... currencies) {
-        UUID walletId = fiatWalletRepository.getWalletIdByUserId(userId).orElse(null);
         List<String> missing = new ArrayList<>();
         for (String currency : currencies) {
-            boolean has = walletId != null && fiatAccountRepository.existsByWalletIdAndCurrencyCode(walletId, currency);
+            boolean has = accountsServices.accountExists(userId, currency);
             if (!has && !missing.contains(currency)) {
                 missing.add(currency);
             }
@@ -96,7 +96,7 @@ public class ConverterService {
     public List<ConversionHistoryDTO> history(UUID userId) {
         return conversionRepository.findTop50ByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(c -> new ConversionHistoryDTO(c.getFromCurrencyCode(), c.getToCurrencyCode(),
-                        c.getAmount(), c.getConvertedAmount(), c.getCreatedAt()))
+                        c.getFromAmount(), c.getToAmount(), c.getCreatedAt()))
                 .toList();
     }
 }

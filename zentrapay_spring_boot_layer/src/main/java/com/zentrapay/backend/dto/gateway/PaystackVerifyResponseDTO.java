@@ -1,9 +1,11 @@
-package com.zentrapay.backend.dto.payment;
+package com.zentrapay.backend.dto.gateway;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** GET /transaction/initialize/:reference — used to verify a checkout. */
+/**
+ * GET /transaction/initialize/:reference — used to verify a checkout.
+ */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record PaystackVerifyResponseDTO(
         Boolean status,
@@ -20,7 +22,8 @@ public record PaystackVerifyResponseDTO(
             String currency,
             VerifyCustomer customer,
             @JsonProperty("authorization") VerifyAuthorization authorization
-    ) {}
+    ) {
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record VerifyCustomer(
@@ -29,7 +32,8 @@ public record PaystackVerifyResponseDTO(
             String email,
             @JsonProperty("first_name") String firstName,
             @JsonProperty("last_name") String lastName
-    ) {}
+    ) {
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record VerifyAuthorization(
@@ -40,5 +44,6 @@ public record PaystackVerifyResponseDTO(
             String bank,
             String reusable,
             String channel
-    ) {}
+    ) {
+    }
 }

@@ -1,4 +1,4 @@
-package com.zentrapay.backend.dto.payment;
+package com.zentrapay.backend.dto.gateway;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -16,5 +16,6 @@ public record PaystackAccountResolveResponseDTO(
     public record ResolveData(
             @JsonProperty("account_number") String accountNumber,
             @JsonProperty("account_name") String accountName
-    ) {}
+    ) {
+    }
 }

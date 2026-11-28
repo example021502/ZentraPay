@@ -1,6 +1,7 @@
 package com.zentrapay.backend.service.DigitalAccounts;
 
 import com.zentrapay.backend.dto.wallet.*;
+import com.zentrapay.backend.entity.CurrenciesModel;
 import com.zentrapay.backend.repository.CurrenciesRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +38,14 @@ public class CurrenciesServices {
                 c.getCode(),
                 c.getCurrencyName()
         )).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> getCurrenciesCodes() {
+        // Transform each CurrenciesModel entity to its currency code and collect into an unmodifiable list
+        return currencies.findAll().stream()
+                .map(CurrenciesModel::getCode)
+                .toList();
     }
 
     public void requireSupportedCurrency(String currencyCode) {

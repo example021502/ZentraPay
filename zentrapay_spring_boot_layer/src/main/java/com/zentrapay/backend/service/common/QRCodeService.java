@@ -1,7 +1,9 @@
 package com.zentrapay.backend.service.common;
 
+import com.zentrapay.backend.entity.AccountsModel;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
 import com.zentrapay.backend.dto.payment.AccountDetailsDTO;
+import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
 import io.nayuki.qrcodegen.QrCode; // Added missing Nayuki import
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,7 +22,7 @@ import java.util.UUID;
 public class QRCodeService {
 
     private final ObjectMapper objectMapper;
-    private final FiatAccountRepository fiatAccountRepository;
+    private final AccountsServices accountsServices;
 
     // Removed the duplicate manual constructor to fix Lombok conflict
 
@@ -31,15 +33,17 @@ public class QRCodeService {
 
         // 1. Extract details from database or internal payment engine using ID
         // Assuming AccountDetailsDTO is a Java record (using component accessors)
-        AccountDetailsDTO account = fiatAccountRepository.getAccountByAccountId(accountId)
-                .map(a -> new AccountDetailsDTO(
-                        a.getAccountId(),
-                        a.getWalletId(),
-                        a.getAccountName(),
-                        a.getZentag(),
-                        a.getCurrencyCode()
-                ))
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+        AccountsModel a = accountsServices.getAccount(accountId);
+        AccountDetailsDTO account = new AccountDetailsDTO(
+                a.getId(),
+                a.getLabel(),
+                a.getZentag(),
+                a.getCurrencyCode(),
+                a.getAccountType(),
+                a.getPhoneNumber(),
+                a.getStatus()
+
+        );
 
         // 2. Build secure payment payload (e.g., checkout URL or structured JSON)
         String qrPayload = buildSecurePayload(account);
@@ -57,7 +61,6 @@ public class QRCodeService {
             payloadMap.put("identifier", account.zentag());
             payloadMap.put("accountName", account.accountName());
             payloadMap.put("currencyCode", account.currencyCode());
-            payloadMap.put("walletId", String.valueOf(account.walletId()));
             payloadMap.put("accountId", String.valueOf(account.accountId()));
 
             // Convert map to JSON string format

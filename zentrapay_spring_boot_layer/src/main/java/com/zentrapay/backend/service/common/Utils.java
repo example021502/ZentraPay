@@ -8,6 +8,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class Utils {
 
+    public static String getInternalReferencePrefix = "ZEN_INT_";
+
     public static String getZentag(String currencyCode, String phoneNumber) {
         return phoneNumber + "_" + currencyCode + "@zentrapay";
     }

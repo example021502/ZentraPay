@@ -1,9 +1,14 @@
 package com.zentrapay.backend.service.gateway;
 
-import com.zentrapay.backend.dto.gateway.FlutterwaveValidateBillAccountResponseDTO;
-import com.zentrapay.backend.dto.gateway.PaystackValidateBillAccountResponseDTO;
-import com.zentrapay.backend.dto.payment.*;
+import com.zentrapay.backend.dto.gateway.*;
+import com.zentrapay.backend.dto.payment.TransactionRequest;
+import com.zentrapay.backend.entity.GatewayCustomerModel;
+import com.zentrapay.backend.entity.GatewayRecipientsModel;
+import com.zentrapay.backend.entity.TransactionModel;
+import com.zentrapay.backend.entity.UserModel;
 import com.zentrapay.backend.exception.PaymentGatewayException;
+import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.service.common.Utils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,6 +16,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -26,6 +32,8 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class PaystackServices {
+
+    private final FlutterwaveServices flutterwaveServices;
 
     private static final String GATEWAY = "Paystack";
 
@@ -47,8 +55,13 @@ public class PaystackServices {
      * If Paystack refuses (for example the email already exists), the existing
      * customer is fetched instead.
      */
-    public String createCustomer(String email, String firstName, String lastName, String phoneNumber) {
-        log.info("Paystack: creating customer for {}", email);
+    public Map<String, Object> createCustomer(
+            String email,
+            String firstName,
+            String lastName,
+            String phoneNumber
+    ) {
+        log.info("===== CREATING CUSTOMER ON PAYSTACK... =====");
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("email", email);
         body.put("first_name", firstName);
@@ -59,13 +72,21 @@ public class PaystackServices {
 
         try {
             PaystackCustomerResponseDTO response = http.post(GATEWAY, baseUrl + "/customer", secretKey, body, PaystackCustomerResponseDTO.class);
-            return customerCode(response);
+            Map<String, Object> c = new HashMap<>();
+            c.put("gateway", Datatypes.Gateway.PAYSTACK);
+            c.put("customerId", customerCode(response));
+            return c;
         } catch (PaymentGatewayException e) {
             if (e.isOutcomeUnknown()) {
                 throw e;
             }
             log.info("Paystack customer create failed ({}), looking the email up instead", e.getMessage());
-            return fetchCustomer(email);
+            return flutterwaveServices.createCustomer(
+                    email,
+                    firstName,
+                    lastName,
+                    phoneNumber
+            );
         }
     }
 
@@ -91,21 +112,29 @@ public class PaystackServices {
     /**
      * Registers a bank account / mobile-money wallet and returns its recipient code (RCP_xxx).
      */
-    public String createRecipient(String checkoutType, String countryCode, String accountName,
-                                  String accountNumber, String channelCode, String currency) {
-        log.info("Paystack: creating {} recipient {} / {}", checkoutType, channelCode, com.zentrapay.backend.service.payment.DestinationTokenService.mask(accountNumber));
+    public Map<String, Object> createRecipient(
+            String railType,
+            String accountName,
+            String accountIdentifier,
+            String institutionCode,
+            String institutionName,
+            String currency) {
+        log.info("==== CREATING THE CUSTOMER ON PAYSTACK... =====");
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("type", recipientType(checkoutType, countryCode));
+        body.put("type", railType);
         body.put("name", accountName);
-        body.put("account_number", accountNumber);
-        body.put("bank_code", channelCode);
+        body.put("account_number", accountIdentifier);
+        body.put("bank_code", institutionCode);
         body.put("currency", currency);
 
-        PaystackRecipientResponseDTO response = http.post(GATEWAY, baseUrl + "/transferrecipient", secretKey, body, PaystackRecipientResponseDTO.class);
-        if (response == null || !Boolean.TRUE.equals(response.status()) || response.data() == null || response.data().recipientCode() == null) {
-            throw new PaymentGatewayException("Paystack recipient request failed: " + (response == null ? "no response" : response.message()));
+        PaystackRecipientResponseDTO recipient = http.post(GATEWAY, baseUrl + "/transferrecipient", secretKey, body, PaystackRecipientResponseDTO.class);
+        if (recipient.status() != null && recipient.status() && recipient.data() != null) {
+            Map<String, Object> r = new HashMap<>();
+            r.put("recipientCode", recipient.data().recipientCode());
+            r.put("gateway", "paystack");
+            return r;
         }
-        return response.data().recipientCode();
+        return flutterwaveServices.createRecipient(accountName, accountIdentifier, institutionCode, institutionName, currency);
     }
 
     // Paystack recipient types: nuban (Nigeria), ghipss (Ghana banks), mobile_money
@@ -120,36 +149,42 @@ public class PaystackServices {
     // Transfers (payouts)
     // ------------------------------------------------------------------
 
-    /**
-     * Sends money from our Paystack balance to a recipient. The reference is our idempotency key.
-     */
-    public GatewayTransferResult sendTransfer(BigDecimal amount, String recipientCode, String currency,
-                                              String reason, String reference) {
-        log.info("Paystack: transfer ref={} amount={} {} recipient={}", reference, amount, currency, recipientCode);
+    // Executes an outbound transfer on Paystack using a pre-registered recipient code
+    public PaystackTransferResponseDTO transfer(
+            BigDecimal amount,
+            String currencyCode,
+            GatewayRecipientsModel recipient,
+            String reason,
+            String reference
+    ) {
+        log.info("Executing Paystack transfer | ref={} | recipientCode={} | amount={} {}",
+                reference, recipient.getGatewayRecipientCode(), amount, currencyCode);
+
+        // Ensure a Paystack recipient code is available for this recipient record
+        String recipientCode = recipient.getGatewayRecipientCode();
+        if (recipientCode == null || recipientCode.isBlank()) {
+            throw new PaymentGatewayException("Missing Paystack recipient code for recipient id=" + recipient.getId());
+        }
+
+        // Convert major currency amount (e.g., 500.00) to minor units (e.g., 50000)
+        long minorAmount = amount.movePointRight(2).longValueExact();
+
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("source", "balance");
-        body.put("amount", toMinorUnits(amount));
+        body.put("amount", minorAmount);
         body.put("recipient", recipientCode);
-        body.put("reason", reason == null || reason.isBlank() ? "Bank Transfer" : reason);
+        body.put("reason", (reason == null || reason.isBlank()) ? "Bank Transfer" : reason);
         body.put("reference", reference);
-        body.put("currency", currency);
+        body.put("currency", currencyCode);
 
-        PaystackTransferResponseDTO response = http.post(GATEWAY, baseUrl + "/transfer", secretKey, body, PaystackTransferResponseDTO.class);
-        if (response == null || !Boolean.TRUE.equals(response.status()) || response.data() == null) {
-            throw new PaymentGatewayException("Paystack transfer rejected: " + (response == null ? "no response" : response.message()));
-        }
-        String status = String.valueOf(response.data().status()).toLowerCase();
-        if ("otp".equals(status)) {
-            // Transfer OTP is switched on for this Paystack business: the transfer is created but waits for an OTP
-            // nobody can enter from a server. Refuse it so the sender is refunded; fix = disable "Confirm transfers
-            // before sending" under Settings > Preferences in the Paystack dashboard.
-            log.error("Paystack transfer {} is waiting for an OTP - disable transfer OTP in the Paystack dashboard", reference);
-            throw new PaymentGatewayException("Paystack transfer needs OTP confirmation (status otp)");
-        }
-        if ("failed".equals(status) || "reversed".equals(status)) {
-            throw new PaymentGatewayException("Paystack transfer not accepted (status " + status + ")");
-        }
-        return new GatewayTransferResult(response.data().transferCode(), "success".equals(status));
+        // Send transfer request to Paystack and deserialize into PaystackTransferResponseDTO
+        return http.post(
+                GATEWAY,
+                baseUrl + "/transfer",
+                secretKey,
+                body,
+                PaystackTransferResponseDTO.class
+        );
     }
 
     /**

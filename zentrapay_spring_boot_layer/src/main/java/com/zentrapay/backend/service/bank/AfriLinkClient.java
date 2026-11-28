@@ -1,6 +1,6 @@
 package com.zentrapay.backend.service.bank;
 
-import com.zentrapay.backend.dto.payment.AfriLinkAccountDTO;
+import com.zentrapay.backend.dto.gateway.AfriLinkAccountDTO;
 import com.zentrapay.backend.exception.PaymentGatewayException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -139,7 +139,9 @@ public class AfriLinkClient {
 
     // ------------------------------------------------------------------
 
-    /** Base host without a trailing slash or a trailing "/api" (the paths above carry "/api"). */
+    /**
+     * Base host without a trailing slash or a trailing "/api" (the paths above carry "/api").
+     */
     private String root() {
         String b = baseUrl == null ? "" : baseUrl.trim();
         while (b.endsWith("/")) {

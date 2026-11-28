@@ -15,7 +15,7 @@ public record FiatDigitalAccountDTO(
         UUID id,
         String zentag,
         String currency,
-        String status,
+        Datatypes.AccountStatus status,
         String phoneNumber,
         String label,
         BigDecimal balance,

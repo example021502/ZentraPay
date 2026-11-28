@@ -56,4 +56,6 @@ public interface TransactionRepository extends JpaRepository<TransactionModel, U
     Optional<TransactionModel> getByIdempotencyKeyAndSenderId(String key, UUID senderId);
 
     Optional<TransactionModel> getTransactionByIdempotencyKey(String key);
+
+    Optional<TransactionModel> getTransactionByInternalReferenceAndIdempotencyKey(@Param("internalReference") String internalReference, @Param("idempotencyKey") String idempotencyKey);
 }

@@ -1,20 +1,18 @@
-package com.zentrapay.backend.dto.payment;
+package com.zentrapay.backend.dto.gateway;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
- * Wire response for Flutterwave POST /accounts/resolve.
+ * Wire response for Flutterwave POST /beneficiaries.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record FlutterwaveResolveResponseDTO(
+public record FlutterwaveRecipientResponseDTO(
         /** Flutterwave returns the string "success", not a boolean. */
         String status,
         String message,
-        ResolveData data
+        BeneficiaryData data
 ) {
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record ResolveData(
-            String account_number,
-            String account_name
-    ) {}
+    public record BeneficiaryData(String id) {
+    }
 }

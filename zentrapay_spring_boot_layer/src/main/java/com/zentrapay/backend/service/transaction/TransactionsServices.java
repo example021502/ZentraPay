@@ -8,11 +8,13 @@ import com.zentrapay.backend.dto.transaction.TransactionPageDTO;
 import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.service.common.Utils;
 import lombok.RequiredArgsConstructor;
+import org.flywaydb.database.postgresql.TransactionalModel;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -123,44 +125,79 @@ public class TransactionsServices {
 
     @Transactional
     public TransactionModel addNew(
+            String internalReference,
+            String externalReference,
+            String transferCode,
             String idempotencyKey,
-            BigDecimal sourceAmount,
+            BigDecimal amount,
+            BigDecimal feeAmount,
+            BigDecimal exchangeRate,
+            UUID rateId,
             String sourceCurrencyCode,
             String destinationCurrencyCode,
             BigDecimal destinationAmount,
-            String purpose,
+            Datatypes.TransactionStatus status,
+            Datatypes.TransactionType type,
+            Datatypes.Gateway gateway,
             UUID senderId,
             String senderName,
             String senderEmail,
             String senderPhoneNumber,
-            String destinationIdentifier,
+            UUID receiverId,
             String receiverName,
-            UUID receiverId
+            String receiverEmail,
+            String receiverPhoneNumber,
+            String destinationIdentifier,
+            String purpose,
+            String failureReason,
+            JsonNode metadata
     ) {
-        TransactionModel t = new TransactionModel();
-        t.setInternalReferenceId(Utils.getRandomId("ZENREF_"));
-        t.setTransactionType(Datatypes.TransactionType.BILL_PAYMENT);
-        t.setIdempotencyKey(idempotencyKey);
-        t.setEntryId(Utils.getEntryId());
-        t.setAmount(sourceAmount);
-        t.setSourceCurrencyCode(sourceCurrencyCode);
-        t.setDestinationCurrencyCode(destinationCurrencyCode);
-        t.setDestinationAmount(destinationAmount);
-        t.setPurpose(purpose);
+        TransactionModel t = transactionRepository.getTransactionByInternalReferenceAndIdempotencyKey(internalReference, idempotencyKey).orElseGet(TransactionModel::new);
         t.setSenderId(senderId);
+        t.setEntryId(Utils.getEntryId());
         t.setSenderName(senderName);
         t.setSenderEmail(senderEmail);
+        t.setPurpose(purpose);
+        t.setMetadata(metadata);
+        t.setVersion(t.getVersion() + 1);
         t.setSenderPhoneNumber(senderPhoneNumber);
+        t.setAmount(amount);
+        t.setGateway(gateway);
+        t.setDestinationAmount(destinationAmount);
+        t.setSourceCurrencyCode(sourceCurrencyCode);
+        t.setDestinationCurrencyCode(destinationCurrencyCode);
+        t.setFeeAmount(feeAmount);
+        t.setExchangeRate(exchangeRate);
+        t.setRateId(rateId);
+        t.setStatus(status);
+        t.setTransactionType(type);
         t.setDestinationIdentifier(destinationIdentifier);
+        t.setFailureReason(failureReason);
+        t.setVersion(t.getVersion() + 1);
         t.setReceiverId(receiverId);
         t.setReceiverName(receiverName);
+        t.setReceiverPhoneNumber(receiverPhoneNumber);
+        t.setReceiverEmail(receiverEmail);
+        t.setExternalReferenceId(externalReference);
+        t.setTransferCode(transferCode);
+        t.setInternalReferenceId(internalReference);
+        t.setIdempotencyKey(idempotencyKey);
 
         return transactionRepository.save(t);
     }
+
 
     @Transactional
     public TransactionModel getAndLockTransaction(UUID transactionId) {
         return transactionRepository.findByIdForUpdate(transactionId)
                 .orElseThrow(() -> new RuntimeException("Transaction not found."));
+    }
+
+    @Transactional(readOnly = true)
+    public TransactionModel getTransactionByIdempotencyKey(String key) {
+        return transactionRepository.getTransactionByIdempotencyKey(key)
+                .orElseThrow(() -> new IllegalStateException(
+                        "No existing bill payment found for idempotency key: " + key
+                ));
     }
 }

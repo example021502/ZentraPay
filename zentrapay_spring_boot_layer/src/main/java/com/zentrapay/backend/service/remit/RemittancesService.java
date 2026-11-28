@@ -8,7 +8,6 @@ import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.service.common.NanoIdGenerator;
 import com.zentrapay.backend.service.fx.ExchangeRateService;
 import com.zentrapay.backend.service.payment.AccountVerificationService;
-import com.zentrapay.backend.service.payment.BankTransferServices;
 import com.zentrapay.backend.service.payment.LedgerOperations;
 import com.zentrapay.backend.service.CountriesServices;
 import lombok.RequiredArgsConstructor;

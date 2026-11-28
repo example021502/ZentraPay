@@ -57,8 +57,12 @@ public class TransactionModel {
     private String internalReferenceId;
 
     // Nullable at initiation; populated asynchronously when gateway, bank, or telco responds
-    @Column(name = "external_reference_id", length = 120)
+    @Column(name = "external_reference_id")
     private String externalReferenceId;
+
+    // Nullable at initiation; populated asynchronously when gateway, bank, or telco responds
+    @Column(name = "transfer_code")
+    private String transferCode;
 
     // Client or caller idempotency key to prevent duplicate transaction creation on retry
     @Column(name = "idempotency_key", nullable = false, unique = true, length = 120, updatable = false)
@@ -104,8 +108,8 @@ public class TransactionModel {
     private Datatypes.TransactionType transactionType;
 
     // Payment gateway or provider ID used to process the transaction, if applicable
-    @Column(name = "gateway_id")
-    private UUID gatewayId;
+    @Column(name = "gateway")
+    private Datatypes.Gateway gateway;
 
     // Sender user ID (nullable for external/system-originated credits)
     @Column(name = "sender_id", updatable = false)

@@ -1,6 +1,6 @@
 package com.zentrapay.backend.service.payment;
 
-import com.zentrapay.backend.dto.payment.GatewayChargeStatus;
+import com.zentrapay.backend.dto.gateway.GatewayChargeStatus;
 import com.zentrapay.backend.entity.GatewayModel;
 import com.zentrapay.backend.entity.TransactionModel;
 import com.zentrapay.backend.exception.PaymentGatewayException;
@@ -9,6 +9,8 @@ import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.service.gateway.FlutterwaveServices;
 import com.zentrapay.backend.service.gateway.GatewayServices;
 import com.zentrapay.backend.service.gateway.PaystackServices;
+import com.zentrapay.backend.service.notification.NotificationsService;
+import com.zentrapay.backend.service.user.UsersService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +20,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Safety net for payments whose webhook never arrived (or whose gateway call timed out).
@@ -44,12 +47,17 @@ public class PaymentReconciliationService {
     private final GatewayServices gatewayServices;
     private final PaystackServices paystackServices;
     private final FlutterwaveServices flutterwaveServices;
+    private final NotificationsService notificationsService;
+
+    private final UsersService usersService;
 
     // How long a payment may stay open before we go and ask the gateway about it
     @Value("${app.reconcile.grace-minutes:10}")
     private long graceMinutes;
 
-    /** Runs on a timer; also safe to call by hand. */
+    /**
+     * Runs on a timer; also safe to call by hand.
+     */
     @Scheduled(fixedDelayString = "${app.reconcile.interval-ms:300000}", initialDelayString = "${app.reconcile.initial-delay-ms:120000}")
     public void reconcileOpenPayments() {
         LocalDateTime cutoff = LocalDateTime.now().minusMinutes(graceMinutes);
@@ -72,8 +80,19 @@ public class PaymentReconciliationService {
     }
 
     private void reconcile(TransactionModel txn) {
-        if (txn.getGatewayId() == null) {
-            log.warn("Reconciliation: {} has no gateway - needs manual review", txn.getInternalReferenceId());
+        if (txn.getGateway() == null) {
+            List<UUID> admins = usersService.getUserIdsByType(Datatypes.UserType.ADMIN);
+            for (UUID id : admins) {
+                notificationsService.pushNotification(
+                        id,
+                        "Gateway missing",
+                        "Reconciliation failed due to a missing gateway parameter for a transfer from " + txn.getSenderName() + " to " + txn.getReceiverName() + ". Please checkout the transaction reference and resolve.",
+                        Datatypes.NotificationTypes.SYSTEM,
+                        txn.getInternalReferenceId()
+                );
+
+            }
+            log.warn("===== Reconciliation: {} has no gateway - needs manual review =====", txn.getInternalReferenceId());
             return;
         }
         if (txn.getTransactionType() == Datatypes.TransactionType.BILL_PAYMENT) {
@@ -81,8 +100,8 @@ public class PaymentReconciliationService {
             log.warn("Reconciliation: bill payment {} is still {} - needs manual review", txn.getInternalReferenceId(), txn.getStatus());
             return;
         }
-        GatewayModel gateway = gatewayServices.gatewayById(txn.getGatewayId());
-        String reference = LedgerOperations.gatewayReference(txn);
+        GatewayModel gateway = gatewayServices.gatewayByName(txn.getGateway());
+        String reference = txn.getExternalReferenceId();
         boolean funding = txn.getTransactionType() == Datatypes.TransactionType.CASH_IN_CARD
                 || txn.getTransactionType() == Datatypes.TransactionType.CASH_IN_BANK
                 || txn.getTransactionType() == Datatypes.TransactionType.CASH_IN_MOMO;
@@ -117,7 +136,7 @@ public class PaymentReconciliationService {
         if (status.successful()) {
             webhookService.checkoutPaid(reference, status.amount(), status.currency());
         } else if (status.finalFailure()) {
-            webhookService.checkoutFailed(reference, gateway.getProviderName() + ": checkout not completed");
+            webhookService.checkoutFailed(reference, gateway.getName() + ": checkout not completed");
         }
     }
 
@@ -133,17 +152,18 @@ public class PaymentReconciliationService {
         } catch (PaymentGatewayException e) {
             // The gateway answered "no such transfer": if we never got past INITIATED, the call never reached it
             if (!e.isOutcomeUnknown() && txn.getStatus() == Datatypes.TransactionStatus.INITIATED) {
-                log.warn("Reconciliation: {} is unknown to {} - refunding", txn.getInternalReferenceId(), gateway.getProviderName());
-                webhookService.payoutFailed(reference, false, "Transfer was never received by " + gateway.getProviderName());
+                log.warn("Reconciliation: {} is unknown to {} - refunding", txn.getInternalReferenceId(), gateway.getName());
+                webhookService.payoutFailed(reference, false, "Transfer was never received by " + gateway.getName());
             }
             return;
         }
 
         switch (status) {
             case "success", "successful" -> webhookService.payoutSucceeded(reference);
-            case "failed" -> webhookService.payoutFailed(reference, false, gateway.getProviderName() + ": transfer failed");
-            case "reversed" -> webhookService.payoutFailed(reference, true, gateway.getProviderName() + ": transfer reversed");
-            default -> log.info("Reconciliation: {} is still {} at {}", txn.getInternalReferenceId(), status, gateway.getProviderName());
+            case "failed" -> webhookService.payoutFailed(reference, false, gateway.getName() + ": transfer failed");
+            case "reversed" -> webhookService.payoutFailed(reference, true, gateway.getName() + ": transfer reversed");
+            default ->
+                    log.info("Reconciliation: {} is still {} at {}", txn.getInternalReferenceId(), status, gateway.getName());
         }
     }
 }

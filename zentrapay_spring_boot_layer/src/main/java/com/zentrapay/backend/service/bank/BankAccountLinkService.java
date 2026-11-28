@@ -1,7 +1,7 @@
 package com.zentrapay.backend.service.bank;
 
 import com.zentrapay.backend.dto.bank.LinkNewBankRequestDTO;
-import com.zentrapay.backend.dto.payment.AfriLinkAccountDTO;
+import com.zentrapay.backend.dto.gateway.AfriLinkAccountDTO;
 import com.zentrapay.backend.exception.PaymentGatewayException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

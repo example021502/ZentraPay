@@ -2,7 +2,7 @@ package com.zentrapay.backend.controller;
 
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.payment.PaymentChannelDTO;
-import com.zentrapay.backend.dto.payment.ResolveAccountResponseDTO;
+import com.zentrapay.backend.dto.gateway.ResolveAccountResponseDTO;
 import com.zentrapay.backend.service.payment.PaymentChannelsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

@@ -2,7 +2,7 @@ package com.zentrapay.backend.controller;
 
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.payment.CheckoutResponseDTO;
-import com.zentrapay.backend.dto.payment.GatewayCustomerDTO;
+import com.zentrapay.backend.dto.gateway.GatewayCustomerDTO;
 import com.zentrapay.backend.dto.payment.RetryDTOs;
 import com.zentrapay.backend.dto.payment.TransactionRequest;
 import com.zentrapay.backend.service.payment.TransactionRetryService;
@@ -14,7 +14,6 @@ import com.zentrapay.backend.security.CurrentUser;
 import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.service.common.QRCodeService;
 import com.zentrapay.backend.service.payment.PaymentServices;
-import com.zentrapay.backend.service.payment.WalletFundingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
