@@ -1,16 +1,14 @@
 package com.zentrapay.backend.dto.gateway;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.UUID;
 
-/**
- * A gateway customer as the app reads it (keys match the app's customer response models).
- */
+// The user's customer record on a payment gateway
 public record GatewayCustomerDTO(
-        Integer id,
+        UUID id,
         String code,
         String email,
-        @JsonProperty("first_name") String firstName,
-        @JsonProperty("last_name") String lastName,
+        String firstName,
+        String lastName,
         String phone
 ) {
 }

@@ -5,11 +5,17 @@ import java.util.Locale;
 
 public class CurrencyUtil {
 
+    // The ISO currency of a two-letter country code, from the Java runtime's own tables
     public static String getCurrencyCode(String countryCode) {
-        // Pass an empty language and the target country code (e.g., "NG", "GH")
-        Locale locale = new Locale("", countryCode.toUpperCase());
-        Currency currency = Currency.getInstance(locale);
-
-        return currency != null ? currency.getCurrencyCode() : null;
+        try {
+            Locale locale = Locale.of("", countryCode.trim().toUpperCase(Locale.ROOT));
+            Currency currency = Currency.getInstance(locale);
+            if (currency != null) {
+                return currency.getCurrencyCode();
+            }
+        } catch (IllegalArgumentException unknownCountry) {
+            // handled below
+        }
+        throw new IllegalArgumentException("No currency is known for the country " + countryCode);
     }
 }

@@ -1,5 +1,7 @@
 package com.zentrapay.backend.entity;
 
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import com.zentrapay.backend.service.common.Datatypes;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -31,15 +33,18 @@ public class CountriesModel {
     @Column(name = "dial_code", length = 6)
     private String dialCode;
 
-    @Column(name = "gateway", length = 6)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "gateway", length = 20)
     private Datatypes.Gateway gateway;
 
     @Column(name = "active", nullable = false)
     private boolean active;
 
-    @Column(name = "created_at", nullable = false)
+    @org.hibernate.annotations.CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @org.hibernate.annotations.UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 }

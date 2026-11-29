@@ -1,5 +1,7 @@
 package com.zentrapay.backend.entity;
 
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import com.zentrapay.backend.service.common.Datatypes;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -34,6 +36,7 @@ public class VoiceCommandModel {
     /**
      * VOICE (spoken) or CHAT (typed).
      */
+    @Enumerated(EnumType.STRING)
     @Column(name = "command_type", nullable = false, length = 20)
     private Datatypes.CommandType commandType;
 
@@ -49,6 +52,7 @@ public class VoiceCommandModel {
     /**
      * PROCESSED, or FLAGGED when the instruction looked like fraud.
      */
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private Datatypes.CommandStatus status = Datatypes.CommandStatus.PROCESSED;
 

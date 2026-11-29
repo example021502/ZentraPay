@@ -1,17 +1,16 @@
-// Updated LedgerOperations class aligned with TransactionsServices and AccountsServices
 package com.zentrapay.backend.service.payment;
 
 import com.zentrapay.backend.entity.AccountsModel;
 import com.zentrapay.backend.entity.LedgerEntryModel;
-import com.zentrapay.backend.entity.NotificationModel;
 import com.zentrapay.backend.entity.TransactionModel;
-import com.zentrapay.backend.exception.ResourceNotFoundException;
+import com.zentrapay.backend.repository.BillPaymentRepository;
 import com.zentrapay.backend.repository.LedgerEntryRepository;
-import com.zentrapay.backend.repository.NotificationRepository;
+import com.zentrapay.backend.repository.RemittancesRepository;
 import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
 import com.zentrapay.backend.service.common.Datatypes;
-import com.zentrapay.backend.service.common.NanoIdGenerator;
+import com.zentrapay.backend.service.common.Money;
 import com.zentrapay.backend.service.common.Utils;
+import com.zentrapay.backend.service.notification.NotificationsService;
 import com.zentrapay.backend.service.transaction.TransactionsServices;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,339 +22,181 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Coordinates balance movements via {@link TransactionsServices}, account lookups/locks
- * via {@link AccountsServices}, and append-only ledger entries via {@link LedgerEntryRepository}.
- *
- * <p>Golden rule: a balance change, its {@code transactions} row and its
- * {@code ledger_entries} rows are written in ONE database transaction. If anything
- * fails, all of it rolls back, so money can never be debited without a record.
+ * The only place where balances change. Each public method is one database transaction in which the
+ * balance, the transaction row and the ledger entry are written together or not at all.
+ * <p>
+ * Payments that leave the platform are debited first (debitForPayout), then the gateway is called
+ * outside any database transaction, then the result is recorded (markSubmitted / complete / refund).
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class LedgerOperations {
 
-    // Statuses where the money is still "in flight" and the outcome is not final
+    private static final String REFERENCE_PREFIX = "zp-";
     private static final Set<Datatypes.TransactionStatus> OPEN_STATUSES =
             Set.of(Datatypes.TransactionStatus.INITIATED, Datatypes.TransactionStatus.PENDING);
 
     private final LedgerEntryRepository ledgerEntryRepository;
-    private final NotificationRepository notificationRepository;
+    private final BillPaymentRepository billPaymentRepository;
+    private final RemittancesRepository remittancesRepository;
     private final AccountsServices accountsServices;
     private final TransactionsServices transactionsServices;
+    private final NotificationsService notificationsService;
 
-    // ==================================================================
-    // Ledger entry helpers (DEBIT / CREDIT rows in ledger_entries)
-    // ==================================================================
-
-    /**
-     * Records a DEBIT entry in the ledger table with its post-operation running balance.
-     */
-    @Transactional
-    public void debit(
-            UUID transactionId,
-            String entryId,
-            String accountReference,
-            BigDecimal amount,
-            BigDecimal balance,
-            String currencyCode,
-            String narration
-    ) {
-        // Persist a DEBIT ledger entry for the affected account
-        log.info("===== LEDGER DEBIT LEG... =====");
-
-        LedgerEntryModel l = new LedgerEntryModel();
-        l.setTransactionId(transactionId);
-        l.setEntryId("DEBIT_" + entryId);
-        l.setAccountReference(accountReference);
-        l.setType(Datatypes.LedgerEntryType.DEBIT);
-        l.setAmount(amount);
-        l.setRunningBalance(balance);
-        l.setCurrencyCode(currencyCode);
-        l.setNarration(truncate(narration));
-        ledgerEntryRepository.save(l);
+    // The reference sent to a gateway; it maps straight back to our transaction
+    public static String gatewayReference(TransactionModel txn) {
+        return REFERENCE_PREFIX + txn.getId();
     }
 
-    /**
-     * Records a CREDIT entry in the ledger table with its post-operation running balance.
-     */
-    @Transactional
-    public void credit(
-            UUID transactionId,
-            String entryId,
-            String accountReference,
-            BigDecimal amount,
-            BigDecimal balance,
-            String currencyCode,
-            String narration
-    ) {
-        // Persist a CREDIT ledger entry for the affected account
-        log.info("===== LEDGER CREDIT LEG... =====");
-
-        LedgerEntryModel l = new LedgerEntryModel();
-        l.setTransactionId(transactionId);
-        l.setEntryId("CREDIT_" + entryId);
-        l.setAccountReference(accountReference);
-        l.setType(Datatypes.LedgerEntryType.CREDIT);
-        l.setAmount(amount);
-        l.setRunningBalance(balance);
-        l.setCurrencyCode(currencyCode);
-        l.setNarration(truncate(narration));
-        ledgerEntryRepository.save(l);
-    }
-
-    // ==================================================================
-    // 1. Wallet -> wallet (P2P), fully inside our own ledger
-    // ==================================================================
-
-    /**
-     * Moves money from one wallet account to another and records everything.
-     * Debit, credit, transaction row, 2 ledger entries and 2 notifications are
-     * all-or-nothing.
-     */
-    @Transactional
-    public TransactionModel transferBetweenWallets(TransactionModel draft, AccountsModel sender, AccountsModel receiver) {
-        log.info("Ledger: P2P {} {} -> {} {}", draft.getAmount(), draft.getSourceCurrencyCode(),
-                draft.getDestinationAmount(), draft.getDestinationCurrencyCode());
-
-        // Lock and move balances in deterministic UUID order to prevent deadlocks
-        boolean debitFirst = sender.getId().compareTo(receiver.getId()) < 0;
-        BigDecimal senderBalance;
-        BigDecimal receiverBalance;
-
-        if (debitFirst) {
-            senderBalance = moveDebit(sender.getId(), draft.getAmount(), draft.getSourceCurrencyCode());
-            receiverBalance = moveCredit(receiver.getId(), draft.getDestinationAmount(), draft.getDestinationCurrencyCode());
-        } else {
-            receiverBalance = moveCredit(receiver.getId(), draft.getDestinationAmount(), draft.getDestinationCurrencyCode());
-            senderBalance = moveDebit(sender.getId(), draft.getAmount(), draft.getSourceCurrencyCode());
-        }
-
-        String entryId = NanoIdGenerator.generate("ENT_", 10);
-        draft.setEntryId(entryId);
-        draft.setStatus(Datatypes.TransactionStatus.SUCCESS);
-        TransactionModel txn = transactionsServices.save(draft);
-
-        debit(txn.getId(), entryId + "_W2W", sender.getZentag(),
-                draft.getAmount(), senderBalance, draft.getSourceCurrencyCode(),
-                "Sent to " + draft.getReceiverName());
-        credit(txn.getId(), entryId + "_W2W", receiver.getZentag(),
-                draft.getDestinationAmount(), receiverBalance, draft.getDestinationCurrencyCode(),
-                "Received from " + txn.getSenderName());
-
-        notify(txn.getSenderId(), txn, "Money Sent",
-                "You sent " + txn.getSourceCurrencyCode() + " " + txn.getAmount().toPlainString() + " to " + txn.getReceiverName());
-        notify(txn.getReceiverId(), txn, "Money Received",
-                "You received " + txn.getDestinationCurrencyCode() + " " + txn.getDestinationAmount().toPlainString() + " from " + txn.getSenderName());
-        return txn;
-    }
-
-    /**
-     * Parses a gateway reference back into the transaction id, or null when it is not ours.
-     */
     public static UUID transactionIdFromReference(String reference) {
-        if (reference == null || !reference.startsWith("zp-")) {
+        if (reference == null || !reference.startsWith(REFERENCE_PREFIX)) {
             return null;
         }
         try {
-            return UUID.fromString(reference.substring(3));
+            return UUID.fromString(reference.substring(REFERENCE_PREFIX.length()));
         } catch (IllegalArgumentException e) {
             return null;
         }
     }
 
-    /**
-     * Step 2 of a payout: the gateway accepted the transfer. INITIATED becomes PENDING
-     * (or SUCCESS if the gateway already says delivered).
-     */
+    // Money moving between two accounts on the platform: both legs happen in one transaction
     @Transactional
-    public TransactionModel markSubmitted(UUID transactionId, Datatypes.Gateway gateway, boolean settled) {
-        TransactionModel txn = lock(transactionId);
-        txn.setGateway(gateway);
-        if (txn.getStatus() == Datatypes.TransactionStatus.INITIATED) {
-            txn.setStatus(settled ? Datatypes.TransactionStatus.SUCCESS : Datatypes.TransactionStatus.PENDING);
-            if (settled) {
-                notify(txn.getSenderId(), txn, "Transfer Successful", successMessage(txn));
-            }
+    public TransactionModel transferBetweenAccounts(TransactionModel draft, UUID fromAccountId, UUID toAccountId) {
+        if (fromAccountId.equals(toAccountId)) {
+            throw new IllegalArgumentException("The two accounts must be different");
         }
-        return transactionsServices.save(txn);
+        // Always lock in the same order, so two opposite transfers cannot deadlock
+        boolean fromFirst = fromAccountId.compareTo(toAccountId) < 0;
+        AccountsModel first = accountsServices.lock(fromFirst ? fromAccountId : toAccountId);
+        AccountsModel second = accountsServices.lock(fromFirst ? toAccountId : fromAccountId);
+        AccountsModel from = fromFirst ? first : second;
+        AccountsModel to = fromFirst ? second : first;
+
+        requireOwnedActive(from, draft.getSenderId(), draft.getSourceCurrencyCode());
+        requireOwnedActive(to, draft.getReceiverId(), draft.getDestinationCurrencyCode());
+
+        BigDecimal fromBalance = accountsServices.debit(from, totalDebit(draft));
+        BigDecimal toBalance = accountsServices.credit(to, draft.getDestinationAmount());
+
+        draft.setEntryId(Utils.getEntryId());
+        draft.setStatus(Datatypes.TransactionStatus.SUCCESS);
+        TransactionModel txn = transactionsServices.save(draft);
+
+        boolean ownAccounts = txn.getSenderId().equals(txn.getReceiverId());
+        entry(txn, "D", from, Datatypes.LedgerEntryType.DEBIT, totalDebit(txn), fromBalance,
+                ownAccounts ? "Converted to " + to.getCurrencyCode() : "Sent to " + txn.getReceiverName());
+        entry(txn, "C", to, Datatypes.LedgerEntryType.CREDIT, txn.getDestinationAmount(), toBalance,
+                ownAccounts ? "Converted from " + from.getCurrencyCode() : "Received from " + txn.getSenderName());
+
+        if (ownAccounts) {
+            notify(txn.getSenderId(), txn, "Currency converted",
+                    "You converted " + Money.format(txn.getSourceCurrencyCode(), totalDebit(txn)) + " to "
+                            + Money.format(txn.getDestinationCurrencyCode(), txn.getDestinationAmount()),
+                    Datatypes.NotificationTypes.CREDIT);
+        } else {
+            notify(txn.getSenderId(), txn, "Money Sent",
+                    "You sent " + Money.format(txn.getSourceCurrencyCode(), txn.getAmount()) + " to " + txn.getReceiverName(),
+                    Datatypes.NotificationTypes.DEBIT);
+            notify(txn.getReceiverId(), txn, "Money Received",
+                    "You received " + Money.format(txn.getDestinationCurrencyCode(), txn.getDestinationAmount())
+                            + " from " + txn.getSenderName(),
+                    Datatypes.NotificationTypes.CREDIT);
+        }
+        return txn;
     }
 
-    /**
-     * Records which gateway is handling the payout (used before the call, so reconciliation knows where to look).
-     */
+    // Takes the money (amount plus fee) before a gateway is asked to deliver it
     @Transactional
-    public void assignGateway(UUID transactionId, Datatypes.Gateway gateway) {
-        TransactionModel txn = lock(transactionId);
+    public TransactionModel debitForPayout(TransactionModel draft, UUID accountId) {
+        AccountsModel account = accountsServices.lock(accountId);
+        requireOwnedActive(account, draft.getSenderId(), draft.getSourceCurrencyCode());
+        BigDecimal balance = accountsServices.debit(account, totalDebit(draft));
+        draft.setEntryId(Utils.getEntryId());
+        draft.setStatus(Datatypes.TransactionStatus.INITIATED);
+        TransactionModel txn = transactionsServices.save(draft);
+        entry(txn, "D", account, Datatypes.LedgerEntryType.DEBIT, totalDebit(txn), balance,
+                "Payment to " + txn.getReceiverName());
+        return txn;
+    }
+
+    // Recorded before the gateway call, so reconciliation knows whom to ask if we never hear back
+    @Transactional
+    public TransactionModel assignGateway(UUID transactionId, Datatypes.Gateway gateway) {
+        TransactionModel txn = transactionsServices.getAndLockTransaction(transactionId);
+        if (OPEN_STATUSES.contains(txn.getStatus())) {
+            txn.setGateway(gateway);
+            txn = transactionsServices.save(txn);
+        }
+        return txn;
+    }
+
+    // The gateway accepted the payment; it is either already settled or still on its way
+    @Transactional
+    public TransactionModel markSubmitted(UUID transactionId, Datatypes.Gateway gateway,
+                                          String externalReference, String transferCode, boolean settled) {
+        TransactionModel txn = transactionsServices.getAndLockTransaction(transactionId);
+        if (!OPEN_STATUSES.contains(txn.getStatus())) {
+            return txn;
+        }
         txn.setGateway(gateway);
-        transactionsServices.save(txn);
+        if (externalReference != null) {
+            txn.setExternalReferenceId(externalReference);
+        }
+        if (transferCode != null) {
+            txn.setTransferCode(transferCode);
+        }
+        txn.setStatus(settled ? Datatypes.TransactionStatus.SUCCESS : Datatypes.TransactionStatus.PENDING);
+        txn = transactionsServices.save(txn);
+        syncLinkedRecords(txn);
+        if (settled) {
+            notifySuccess(txn);
+        }
+        return txn;
     }
 
-    /**
-     * The gateway confirmed delivery. Does nothing if the payment is already final. Returns true if it changed.
-     */
+    // Final confirmation from a gateway. Safe to call more than once
     @Transactional
-    public void complete(UUID transactionId) {
-        TransactionModel txn = lock(transactionId);
+    public boolean complete(UUID transactionId) {
+        TransactionModel txn = transactionsServices.getAndLockTransaction(transactionId);
         if (!OPEN_STATUSES.contains(txn.getStatus())) {
             log.info("Ledger: {} already {} - ignoring confirmation", txn.getInternalReferenceId(), txn.getStatus());
+            return false;
         }
         txn.setStatus(Datatypes.TransactionStatus.SUCCESS);
-        transactionsServices.save(txn);
-        notify(txn.getSenderId(), txn, "Transfer Successful", successMessage(txn));
+        txn = transactionsServices.save(txn);
+        syncLinkedRecords(txn);
+        notifySuccess(txn);
+        return true;
     }
 
-    /**
-     * Gives the sender their money back and closes the payment as FAILED (or REVERSED when reversal = true).
-     */
+    // Returns the money of a payout that will never arrive (or was reversed). Safe to call more than once
     @Transactional
     public boolean refund(UUID transactionId, boolean reversal, String reason) {
-        TransactionModel txn = lock(transactionId);
+        TransactionModel txn = transactionsServices.getAndLockTransaction(transactionId);
         boolean open = OPEN_STATUSES.contains(txn.getStatus());
         boolean settledThenReversed = reversal && txn.getStatus() == Datatypes.TransactionStatus.SUCCESS;
         if (!open && !settledThenReversed) {
             log.info("Ledger: {} is {} - nothing to refund", txn.getInternalReferenceId(), txn.getStatus());
             return false;
         }
-
-        AccountsModel account = senderAccount(txn);
-        BigDecimal newBalance = moveCredit(account.getId(), txn.getAmount(), txn.getSourceCurrencyCode());
-        credit(txn.getId(), txn.getEntryId() + "_REFUND", account.getZentag(),
-                txn.getAmount(), newBalance, txn.getSourceCurrencyCode(), "Refund: " + txn.getInternalReferenceId());
-
+        AccountsModel account = accountsServices.lock(
+                accountsServices.requireAccount(txn.getSenderId(), txn.getSourceCurrencyCode()).getId());
+        BigDecimal balance = accountsServices.credit(account, totalDebit(txn));
+        entry(txn, "R", account, Datatypes.LedgerEntryType.CREDIT, totalDebit(txn), balance,
+                "Refund: " + txn.getInternalReferenceId());
         txn.setStatus(settledThenReversed ? Datatypes.TransactionStatus.REVERSED : Datatypes.TransactionStatus.FAILED);
-        txn.setFailureReason(reason == null ? "Transfer failed at the payment gateway" : truncate(reason));
-        transactionsServices.save(txn);
-
-        notify(txn.getSenderId(), txn, "Transfer Failed",
-                "Your transfer of " + txn.getSourceCurrencyCode() + " " + txn.getAmount().toPlainString()
-                        + " to " + txn.getReceiverName() + " did not go through. The money was returned to your wallet.");
-        log.info("Ledger: refunded {} {} for {}", txn.getAmount(), txn.getSourceCurrencyCode(), txn.getInternalReferenceId());
+        txn.setFailureReason(truncate(reason == null ? "The payment failed at the payment gateway" : reason));
+        txn = transactionsServices.save(txn);
+        syncLinkedRecords(txn);
+        notify(txn.getSenderId(), txn, "Payment Failed",
+                "Your payment of " + Money.format(txn.getSourceCurrencyCode(), txn.getAmount()) + " to "
+                        + txn.getReceiverName() + " did not go through. The money was returned to your account.",
+                Datatypes.NotificationTypes.PAYOUT_FAILED);
         return true;
     }
 
-    // ==================================================================
-    // 2b. Bill payment settlement & reversal
-    // ==================================================================
-
-    /**
-     * Settles a confirmed bill payment by moving funds from the pending bills clearing
-     * account to the provider float account and writing balanced debit/credit ledger entries.
-     */
-    @Transactional
-    public boolean settleBillSuccess(
-            UUID transactionId,
-            String entryId,
-            UUID pendingBillsClearingAccountId,
-            UUID providerFloatAccountId,
-            BigDecimal amount,
-            String currencyCode
-    ) {
-        // Lock transaction first so concurrent webhook/poller invocations are idempotent
-        TransactionModel txn = lock(transactionId);
-        if (!OPEN_STATUSES.contains(txn.getStatus())) {
-            log.info("Ledger: bill {} already {} - ignoring settlement", txn.getInternalReferenceId(), txn.getStatus());
-            return false;
-        }
-
-        // Lock both internal accounts in deterministic UUID order to prevent deadlocks
-        UUID firstId = pendingBillsClearingAccountId.compareTo(providerFloatAccountId) < 0
-                ? pendingBillsClearingAccountId : providerFloatAccountId;
-        UUID secondId = firstId.equals(pendingBillsClearingAccountId)
-                ? providerFloatAccountId : pendingBillsClearingAccountId;
-
-        lockAccountById(firstId);
-        lockAccountById(secondId);
-
-        // Move funds out of pending bills clearing and into provider float via TransactionsServices
-        BigDecimal clearingBalance = moveDebit(pendingBillsClearingAccountId, amount, currencyCode);
-        BigDecimal floatBalance = moveCredit(providerFloatAccountId, amount, currencyCode);
-
-        String clearingRef = accountsServices.getAccount(pendingBillsClearingAccountId).getZentag();
-        String floatRef = accountsServices.getAccount(providerFloatAccountId).getZentag();
-
-        String baseEntryId = (entryId != null && !entryId.isBlank())
-                ? entryId
-                : (txn.getEntryId() != null ? txn.getEntryId() : NanoIdGenerator.generate("ENT_", 12));
-
-        debit(txn.getId(), baseEntryId + "_BILL_CLEARING", clearingRef,
-                amount, clearingBalance, currencyCode,
-                "Settled bill payment from pending clearing: " + txn.getInternalReferenceId());
-        credit(txn.getId(), baseEntryId + "_BILL_FLOAT", floatRef,
-                amount, floatBalance, currencyCode,
-                "Bill payment settled into provider float: " + txn.getInternalReferenceId());
-
-        txn.setStatus(Datatypes.TransactionStatus.SUCCESS);
-        transactionsServices.save(txn);
-        notify(txn.getSenderId(), txn, "Bill Payment Successful",
-                "Your bill payment of " + currencyCode + " " + amount.toPlainString()
-                        + " to " + txn.getReceiverName() + " was completed.");
-        return true;
-    }
-
-    /**
-     * Refunds a failed or rejected bill payment by debiting the pending bills clearing
-     * account and crediting the customer's wallet account back.
-     */
-    @Transactional
-    public boolean refundFailedBill(
-            UUID transactionId,
-            String entryId,
-            UUID pendingBillsClearingAccountId,
-            UUID userWalletAccountId,
-            BigDecimal amount,
-            String currencyCode
-    ) {
-        // Lock transaction first so duplicate failure callbacks cannot double-refund
-        TransactionModel txn = lock(transactionId);
-        if (!OPEN_STATUSES.contains(txn.getStatus())) {
-            log.info("Ledger: bill {} already {} - ignoring refund", txn.getInternalReferenceId(), txn.getStatus());
-            return false;
-        }
-
-        // Lock both accounts in deterministic UUID order to prevent deadlocks
-        UUID firstId = pendingBillsClearingAccountId.compareTo(userWalletAccountId) < 0
-                ? pendingBillsClearingAccountId : userWalletAccountId;
-        UUID secondId = firstId.equals(pendingBillsClearingAccountId)
-                ? userWalletAccountId : pendingBillsClearingAccountId;
-
-        lockAccountById(firstId);
-        lockAccountById(secondId);
-
-        // Release pending bills clearing hold and credit user wallet account via TransactionsServices
-        BigDecimal clearingBalance = moveDebit(pendingBillsClearingAccountId, amount, currencyCode);
-        BigDecimal walletBalance = moveCredit(userWalletAccountId, amount, currencyCode);
-
-        String clearingRef = accountsServices.getAccount(pendingBillsClearingAccountId).getZentag();
-        String walletRef = accountsServices.getAccount(userWalletAccountId).getZentag();
-
-        String baseEntryId = (entryId != null && !entryId.isBlank())
-                ? entryId
-                : (txn.getEntryId() != null ? txn.getEntryId() : NanoIdGenerator.generate("ENT_", 12));
-
-        debit(txn.getId(), baseEntryId + "_BILL_CLEARING_REFUND", clearingRef,
-                amount, clearingBalance, currencyCode,
-                "Released pending bills clearing on failed bill: " + txn.getInternalReferenceId());
-        credit(txn.getId(), baseEntryId + "_BILL_REFUND", walletRef,
-                amount, walletBalance, currencyCode,
-                "Refunded failed bill payment: " + txn.getInternalReferenceId());
-
-        txn.setStatus(Datatypes.TransactionStatus.FAILED);
-        txn.setFailureReason("Bill payment failed at gateway");
-        transactionsServices.save(txn);
-        notify(txn.getSenderId(), txn, "Bill Payment Failed",
-                "Your bill payment of " + currencyCode + " " + amount.toPlainString()
-                        + " to " + txn.getReceiverName() + " failed. The money was returned to your wallet.");
-        return true;
-    }
-
-    // ==================================================================
-    // 3. Wallet funding (money coming IN from a gateway checkout)
-    // ==================================================================
-
-    /**
-     * Saves a new funding attempt as PENDING. No money moves until the gateway confirms.
-     */
+    // A top-up that is waiting for the user to pay: no money has moved yet
     @Transactional
     public TransactionModel recordFundingAttempt(TransactionModel draft) {
         draft.setEntryId(Utils.getEntryId());
@@ -364,16 +205,17 @@ public class LedgerOperations {
     }
 
     /**
-     * The gateway confirmed the customer paid: credit their wallet.
+     * Credits a top-up the gateway confirms was paid. A top-up marked failed or expired earlier is still
+     * credited, because the gateway now reports that the money arrived. Never credits twice.
      */
     @Transactional
     public boolean creditFunding(UUID transactionId, BigDecimal paidAmount, String paidCurrency) {
-        TransactionModel txn = lock(transactionId);
-        if (!OPEN_STATUSES.contains(txn.getStatus())) {
-            log.info("Ledger: funding {} already {} - ignoring", txn.getInternalReferenceId(), txn.getStatus());
+        TransactionModel txn = transactionsServices.getAndLockTransaction(transactionId);
+        if (!isFunding(txn) || txn.getStatus() == Datatypes.TransactionStatus.SUCCESS
+                || txn.getStatus() == Datatypes.TransactionStatus.REVERSED) {
+            log.info("Ledger: funding {} is {} - ignoring", txn.getInternalReferenceId(), txn.getStatus());
             return false;
         }
-
         boolean currencyMatches = paidCurrency != null && paidCurrency.equalsIgnoreCase(txn.getDestinationCurrencyCode());
         boolean amountMatches = paidAmount != null && paidAmount.compareTo(txn.getAmount()) >= 0;
         if (!currencyMatches || !amountMatches) {
@@ -382,147 +224,134 @@ public class LedgerOperations {
             txn.setStatus(Datatypes.TransactionStatus.FAILED);
             txn.setFailureReason("Paid amount did not match the request - needs manual review");
             transactionsServices.save(txn);
-            return true;
+            return false;
         }
-
-        AccountsModel account = receiverAccount(txn);
-        BigDecimal newBalance = moveCredit(account.getId(), txn.getAmount(), txn.getDestinationCurrencyCode());
-        credit(txn.getId(), txn.getEntryId() + "_FUNDING", account.getZentag(),
-                txn.getAmount(), newBalance, txn.getDestinationCurrencyCode(), "Wallet funding: " + txn.getInternalReferenceId());
-
+        AccountsModel account = accountsServices.lock(
+                accountsServices.requireAccount(txn.getReceiverId(), txn.getDestinationCurrencyCode()).getId());
+        BigDecimal balance = accountsServices.credit(account, txn.getAmount());
+        entry(txn, "F", account, Datatypes.LedgerEntryType.CREDIT, txn.getAmount(), balance,
+                "Account funding: " + txn.getInternalReferenceId());
         txn.setStatus(Datatypes.TransactionStatus.SUCCESS);
-        transactionsServices.save(txn);
-        notify(txn.getReceiverId(), txn, "Wallet Funded",
-                "Your wallet was topped up with " + txn.getDestinationCurrencyCode() + " " + txn.getAmount().toPlainString() + ".");
+        txn.setFailureReason(null);
+        txn = transactionsServices.save(txn);
+        notify(txn.getReceiverId(), txn, "Account Funded",
+                "Your account was topped up with " + Money.format(txn.getDestinationCurrencyCode(), txn.getAmount()) + ".",
+                Datatypes.NotificationTypes.CREDIT);
         return true;
     }
 
-    /**
-     * The checkout failed or was abandoned: close it, nothing was credited.
-     */
     @Transactional
     public boolean failFunding(UUID transactionId, String reason) {
-        TransactionModel txn = lock(transactionId);
-        if (!OPEN_STATUSES.contains(txn.getStatus())) {
+        TransactionModel txn = transactionsServices.getAndLockTransaction(transactionId);
+        if (!isFunding(txn) || !OPEN_STATUSES.contains(txn.getStatus())) {
             return false;
         }
         txn.setStatus(Datatypes.TransactionStatus.FAILED);
         txn.setFailureReason(truncate(reason == null ? "Checkout failed at the payment gateway" : reason));
-        transactionsServices.save(txn);
-        notify(txn.getReceiverId(), txn, "Wallet Funding Failed",
-                "Your attempt to fund your wallet with " + txn.getDestinationCurrencyCode() + " " + txn.getAmount().toPlainString() + " did not go through.");
+        txn = transactionsServices.save(txn);
+        notify(txn.getReceiverId(), txn, "Account Funding Failed",
+                "Your attempt to add " + Money.format(txn.getDestinationCurrencyCode(), txn.getAmount())
+                        + " to your account did not go through.",
+                Datatypes.NotificationTypes.SYSTEM);
         return true;
     }
 
-    // ==================================================================
-    // 4. Internal moves (savings goals, loans): wallet account <-> ZentraPay product
-    // ==================================================================
-
-    /**
-     * Takes money out of one of the user's wallet accounts for a ZentraPay product.
-     */
+    // Money leaving an account into a platform product (savings goal, investment, loan repayment)
     @Transactional
-    public TransactionModel debitInternal(TransactionModel draft, AccountsModel account, String narration, String notifyTitle, String notifyMessage) {
-        BigDecimal newBalance = moveDebit(account.getId(), draft.getAmount(), draft.getSourceCurrencyCode());
-        String entryId = NanoIdGenerator.generate("ENT_", 21);
-        draft.setEntryId(entryId);
+    public TransactionModel debitInternal(TransactionModel draft, UUID accountId, String narration,
+                                          String notifyTitle, String notifyMessage) {
+        AccountsModel account = accountsServices.lock(accountId);
+        requireOwnedActive(account, draft.getSenderId(), draft.getSourceCurrencyCode());
+        BigDecimal balance = accountsServices.debit(account, totalDebit(draft));
+        draft.setEntryId(Utils.getEntryId());
         draft.setStatus(Datatypes.TransactionStatus.SUCCESS);
         TransactionModel txn = transactionsServices.save(draft);
-        debit(txn.getId(), entryId + "_INTERNAL", account.getZentag(),
-                draft.getAmount(), newBalance, draft.getSourceCurrencyCode(), narration);
-        notify(txn.getSenderId(), txn, notifyTitle, notifyMessage);
+        entry(txn, "D", account, Datatypes.LedgerEntryType.DEBIT, totalDebit(txn), balance, narration);
+        notify(txn.getSenderId(), txn, notifyTitle, notifyMessage, Datatypes.NotificationTypes.DEBIT);
         return txn;
     }
 
-    /**
-     * Puts money into one of the user's wallet accounts from a ZentraPay product.
-     */
+    // Money arriving in an account from a platform product
     @Transactional
-    public TransactionModel creditInternal(TransactionModel draft, AccountsModel account, String narration, String notifyTitle, String notifyMessage) {
-        BigDecimal newBalance = moveCredit(account.getId(), draft.getDestinationAmount(), draft.getDestinationCurrencyCode());
-        String entryId = NanoIdGenerator.generate("ENT_", 21);
-        draft.setEntryId(entryId);
+    public TransactionModel creditInternal(TransactionModel draft, UUID accountId, String narration,
+                                           String notifyTitle, String notifyMessage) {
+        AccountsModel account = accountsServices.lock(accountId);
+        requireOwnedActive(account, draft.getReceiverId(), draft.getDestinationCurrencyCode());
+        BigDecimal balance = accountsServices.credit(account, draft.getDestinationAmount());
+        draft.setEntryId(Utils.getEntryId());
         draft.setStatus(Datatypes.TransactionStatus.SUCCESS);
         TransactionModel txn = transactionsServices.save(draft);
-        credit(txn.getId(), entryId + "_INTERNAL", account.getZentag(),
-                draft.getDestinationAmount(), newBalance, draft.getDestinationCurrencyCode(), narration);
-        notify(txn.getReceiverId(), txn, notifyTitle, notifyMessage);
+        entry(txn, "C", account, Datatypes.LedgerEntryType.CREDIT, txn.getDestinationAmount(), balance, narration);
+        notify(txn.getReceiverId(), txn, notifyTitle, notifyMessage, Datatypes.NotificationTypes.CREDIT);
         return txn;
     }
 
-    /**
-     * The user's wallet account in this currency (public so product services can find it).
-     */
-    public AccountsModel walletAccount(UUID userId, String currencyCode) {
-        return accountFor(userId, currencyCode.toUpperCase());
-    }
-
-    // ==================================================================
-    // Helpers
-    // ==================================================================
-
-    // Reads the transaction row with a database lock via TransactionsServices
-    private TransactionModel lock(UUID transactionId) {
-        return transactionsServices.getAndLockTransaction(transactionId);
-    }
-
-    // Locks an account row by ID via AccountsServices
-    private AccountsModel lockAccountById(UUID accountId) {
-        return accountsServices.getAndLockAccountForUpdate(accountId);
-    }
-
-    // Moves money out of an account via TransactionsServices and returns the updated balance
-    private BigDecimal moveDebit(UUID accountId, BigDecimal amount, String currencyCode) {
-        return accountsServices.debit(amount, currencyCode, accountId);
-    }
-
-    // Moves money into an account via TransactionsServices and returns the updated balance
-    private BigDecimal moveCredit(UUID accountId, BigDecimal amount, String currencyCode) {
-        return accountsServices.credit(amount, currencyCode, accountId);
-    }
-
-    // The sender's account in the currency that was debited
-    private AccountsModel senderAccount(TransactionModel txn) {
-        return accountFor(txn.getSenderId(), txn.getSourceCurrencyCode());
-    }
-
-    // The receiver's account in the currency that is credited
-    private AccountsModel receiverAccount(TransactionModel txn) {
-        return accountFor(txn.getReceiverId(), txn.getDestinationCurrencyCode());
-    }
-
-    // Resolves a user's currency account through AccountsServices
-    private AccountsModel accountFor(UUID userId, String currencyCode) {
-        if (userId == null) {
-            throw new ResourceNotFoundException("User not found");
+    private void requireOwnedActive(AccountsModel account, UUID ownerId, String currencyCode) {
+        if (!account.getUserId().equals(ownerId) || !account.getCurrencyCode().equalsIgnoreCase(currencyCode)) {
+            throw new IllegalArgumentException("The account does not match this payment");
         }
-        return accountsServices.getAccount(userId, currencyCode.toUpperCase(), null);
+        accountsServices.requireActive(account);
     }
 
-    private void notify(UUID userId, TransactionModel txn, String title, String message) {
-        if (userId == null) {
-            return;
-        }
-        NotificationModel notification = new NotificationModel();
-        notification.setUserId(userId);
-        notification.setTitle(title);
-        notification.setMessage(truncate(message));
-        notification.setType(txn.getTransactionType().name());
-        notification.setReferenceId(txn.getInternalReferenceId());
-        notification.setIsRead(false);
-        notificationRepository.save(notification);
+    private static boolean isFunding(TransactionModel txn) {
+        return switch (txn.getTransactionType()) {
+            case CASH_IN_CARD, CASH_IN_BANK, CASH_IN_MOMO, WALLET_FUNDING -> true;
+            default -> false;
+        };
     }
 
-    private String successMessage(TransactionModel txn) {
-        return "Your transfer of " + txn.getSourceCurrencyCode() + " " + txn.getAmount().toPlainString()
-                + " to " + txn.getReceiverName() + " was successful.";
+    private static BigDecimal totalDebit(TransactionModel txn) {
+        return txn.getFeeAmount() == null ? txn.getAmount() : txn.getAmount().add(txn.getFeeAmount());
     }
 
-    // Column limits are 255 (narration, failure reason) and 500 (notification message)
-    private String truncate(String text) {
-        if (text == null) {
-            return null;
-        }
-        return text.length() > 250 ? text.substring(0, 250) : text;
+    private void entry(TransactionModel txn, String leg, AccountsModel account, Datatypes.LedgerEntryType type,
+                       BigDecimal amount, BigDecimal runningBalance, String narration) {
+        LedgerEntryModel entry = new LedgerEntryModel();
+        entry.setTransactionId(txn.getId());
+        entry.setEntryId(txn.getEntryId() + "_" + leg);
+        entry.setAccountReference(account.getZentag());
+        entry.setType(type);
+        entry.setAmount(amount);
+        entry.setRunningBalance(runningBalance);
+        entry.setCurrencyCode(account.getCurrencyCode());
+        entry.setNarration(truncate(narration));
+        ledgerEntryRepository.save(entry);
+    }
+
+    // Bill payments and remittances carry their own status, which follows the transaction
+    private void syncLinkedRecords(TransactionModel txn) {
+        billPaymentRepository.findByTransactionId(txn.getId()).ifPresent(bill -> {
+            bill.setStatus(txn.getStatus());
+            billPaymentRepository.save(bill);
+        });
+        remittancesRepository.findByTransactionId(txn.getId()).ifPresent(remittance -> {
+            remittance.setStatus(remittanceStatus(txn.getStatus()));
+            remittancesRepository.save(remittance);
+        });
+    }
+
+    public static String remittanceStatus(Datatypes.TransactionStatus status) {
+        return switch (status) {
+            case SUCCESS, RECEIVED -> "SUCCESS";
+            case REVERSED -> "REVERSED";
+            case FAILED, EXPIRED -> "FAILED";
+            default -> "PENDING";
+        };
+    }
+
+    private void notifySuccess(TransactionModel txn) {
+        notify(txn.getSenderId(), txn, "Payment Successful",
+                "Your payment of " + Money.format(txn.getSourceCurrencyCode(), txn.getAmount()) + " to "
+                        + txn.getReceiverName() + " was successful.",
+                Datatypes.NotificationTypes.PAYOUT_COMPLETED);
+    }
+
+    private void notify(UUID userId, TransactionModel txn, String title, String message,
+                        Datatypes.NotificationTypes type) {
+        notificationsService.pushNotification(userId, title, message, type, txn.getInternalReferenceId());
+    }
+
+    private static String truncate(String text) {
+        return text == null || text.length() <= 250 ? text : text.substring(0, 250);
     }
 }

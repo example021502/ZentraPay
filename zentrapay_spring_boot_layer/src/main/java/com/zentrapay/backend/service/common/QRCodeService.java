@@ -3,7 +3,8 @@ package com.zentrapay.backend.service.common;
 import com.zentrapay.backend.entity.AccountsModel;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
 import com.zentrapay.backend.dto.payment.AccountDetailsDTO;
-import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
+import com.zentrapay.backend.exception.ResourceNotFoundException;
+import com.zentrapay.backend.repository.AccountsRepository;
 import io.nayuki.qrcodegen.QrCode; // Added missing Nayuki import
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,18 +23,18 @@ import java.util.UUID;
 public class QRCodeService {
 
     private final ObjectMapper objectMapper;
-    private final AccountsServices accountsServices;
-
-    // Removed the duplicate manual constructor to fix Lombok conflict
+    private final AccountsRepository accountsRepository;
 
     /**
      * Resolves details for the account ID and returns QR image bytes.
      */
-    public byte[] generateQRCodeForAccount(UUID accountId) throws IOException {
+    public byte[] generateQRCodeForAccount(UUID userId, UUID accountId) throws IOException {
 
         // 1. Extract details from database or internal payment engine using ID
         // Assuming AccountDetailsDTO is a Java record (using component accessors)
-        AccountsModel a = accountsServices.getAccount(accountId);
+        AccountsModel a = accountsRepository.findById(accountId)
+                .filter(account -> account.getUserId().equals(userId))
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
         AccountDetailsDTO account = new AccountDetailsDTO(
                 a.getId(),
                 a.getLabel(),

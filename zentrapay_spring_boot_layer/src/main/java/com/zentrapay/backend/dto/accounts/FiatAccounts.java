@@ -1,4 +1,4 @@
-package com.zentrapay.backend.dto.wallet;
+package com.zentrapay.backend.dto.accounts;
 
 import com.zentrapay.backend.service.common.Datatypes;
 
@@ -11,7 +11,7 @@ import java.util.UUID;
  * {@code balance} is a decimal {@link String} so no floating-point rounding
  * ever crosses the wire (API_CONTRACT.md conventions).
  */
-public record FiatDigitalAccountDTO(
+public record FiatAccounts(
         UUID id,
         String zentag,
         String currency,
@@ -19,7 +19,6 @@ public record FiatDigitalAccountDTO(
         String phoneNumber,
         String label,
         BigDecimal balance,
-        Datatypes.AccountStatus isActive,
         boolean isDefault,
         LocalDateTime createdAt
 ) {

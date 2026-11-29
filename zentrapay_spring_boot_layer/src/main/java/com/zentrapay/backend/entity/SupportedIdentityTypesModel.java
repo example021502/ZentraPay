@@ -16,7 +16,7 @@ import java.time.LocalDateTime;
                 // Ensures only one rule exists per identity type key within a country and currency.
                 @UniqueConstraint(
                         name = "uk_supported_id_types_country_currency_key",
-                        columnNames = {"country_code", "currency", "identity_type_key"}
+                        columnNames = {"country_code", "currency_code", "identity_type_key"}
                 )
         },
         indexes = {
@@ -31,7 +31,7 @@ public class SupportedIdentityTypesModel {
 
     // Primary identifier for the supported identity rule.
     @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id", nullable = false, unique = true, updatable = false)
     private int id;
 

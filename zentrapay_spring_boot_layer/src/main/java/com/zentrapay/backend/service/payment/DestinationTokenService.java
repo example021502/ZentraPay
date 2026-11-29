@@ -66,7 +66,7 @@ public class DestinationTokenService {
                 nz(d.accountName()),
                 nz(d.destinationName()),
                 d.nameConfirmed() ? "1" : "0",
-                // The gateway that verified the account: the payout is made through this one
+                // The gateway that verified the account (payouts still try Paystack first)
                 d.gatewayId() == null ? "" : d.gatewayId().toString());
         try {
             byte[] iv = new byte[12];

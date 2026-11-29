@@ -54,6 +54,7 @@ public class PaymentChannel {
     private String countryCode;
 
     // Payment gateway code providing this channel (e.g., "PAYSTACK", "FLUTTERWAVE", "MPESA_DARAJA").
+    @Enumerated(EnumType.STRING)
     @Column(name = "gateway", nullable = false, length = 30)
     private Datatypes.Gateway gateway;
 

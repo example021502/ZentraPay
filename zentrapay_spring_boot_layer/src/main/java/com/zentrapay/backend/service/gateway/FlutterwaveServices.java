@@ -1,11 +1,7 @@
 package com.zentrapay.backend.service.gateway;
 
 import com.zentrapay.backend.dto.gateway.*;
-import com.zentrapay.backend.entity.GatewayCustomerModel;
-import com.zentrapay.backend.entity.GatewayRecipientsModel;
-import com.zentrapay.backend.entity.UserModel;
 import com.zentrapay.backend.exception.PaymentGatewayException;
-import com.zentrapay.backend.service.common.Datatypes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,7 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -32,143 +27,60 @@ public class FlutterwaveServices {
 
     private static final String GATEWAY = "Flutterwave";
 
-
     private final GatewayHttp http;
 
     @Value("${flutterwave.base-url}")
     String baseUrl;
+
     @Value("${flutterwave.secret-key}")
     String secretKey;
+
     @Value("${flutterwave.redirect-url:}")
     String redirectUrl;
-    @Value("${flutterwave.webhook-url}")
+
+    @Value("${flutterwave.webhook-url:}")
     String webhookUrl;
 
-
-    // ------------------------------------------------------------------
-    // Customers
-    // ------------------------------------------------------------------
-
-    /**
-     * Creates the customer on Flutterwave and returns its id.
-     *
-     * <p>Flutterwave v3 identifies a payer by email, so if the customer endpoint
-     * is not available for this account the email itself is used as the customer
-     * reference ("local:email") instead of blocking the failover.
-     */
-    public Map<String, Object> createCustomer(
-            String email,
-            String firstName,
-            String lastName,
-            String phoneNumber
-    ) {
-        log.info("==== CREATING CUSTOMER ON FLUTTERWAVE... ====");
+    // Returns Flutterwave's customer id
+    public String createCustomer(String email, String firstName, String lastName, String phoneNumber) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("email", email);
         body.put("name", (firstName + " " + lastName).trim());
         if (phoneNumber != null && !phoneNumber.isBlank()) {
             body.put("phonenumber", phoneNumber);
         }
-
-        try {
-            FlutterwaveCustomerResponseDTO response = http.post(GATEWAY, baseUrl + "/customers", secretKey, body, FlutterwaveCustomerResponseDTO.class);
-            if (response != null && "success".equalsIgnoreCase(response.status()) && response.data() != null && response.data().id() != null) {
-                Map<String, Object> c = new HashMap<>();
-                c.put("gateway", Datatypes.Gateway.FLUTTERWAVE);
-                c.put("customerCode", response.data().id());
-                return c;
-            }
-            log.warn("Flutterwave customer reply had no id ({}), using the email as reference", response == null ? "no response" : response.message());
-            throw new RuntimeException("Customer creation failed.");
-        } catch (PaymentGatewayException e) {
-            log.warn("Flutterwave customer create failed ({}), using the email as reference", e.getMessage());
-            throw new RuntimeException("Customer creation failed.");
+        FlutterwaveCustomerResponseDTO response =
+                http.post(GATEWAY, baseUrl + "/customers", secretKey, body, FlutterwaveCustomerResponseDTO.class);
+        if (response == null || !"success".equalsIgnoreCase(response.status()) || response.data() == null
+                || response.data().id() == null) {
+            throw new PaymentGatewayException("Flutterwave customer request failed: "
+                    + (response == null ? "no response" : response.message()));
         }
+        return String.valueOf(response.data().id());
     }
 
-
-    // ------------------------------------------------------------------
-    // Beneficiaries (recipients)
-    // ------------------------------------------------------------------
-
-    /**
-     * Registers a bank account / mobile-money wallet and returns its beneficiary id.
-     */
-    public Map<String, Object> createRecipient(
-            String accountName,
-            String accountIdentifier,
-            String institutionCode,
-            String institutionName,
-            String currencyCode
-    ) {
-        log.info("===== CREATING RECIPIENT ON FLUTTERWAVE... =====");
+    // Flutterwave pays straight to a bank code and account number: no recipient has to be registered first
+    public FlutterwaveTransferResponseDTO transfer(BigDecimal amount, String currencyCode, String bankCode,
+                                                   String accountNumber, String accountName, String bankName,
+                                                   String reason, String reference) {
+        log.info("Flutterwave: transfer ref={} amount={} {}", reference, amount, currencyCode);
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("account_number", accountIdentifier);
-        body.put("bank_name", institutionName);
-        body.put("beneficiary_name", accountName);
-        body.put("currency", currencyCode);
-        body.put("account_bank", institutionCode);
-
-        try {
-            FlutterwaveRecipientResponseDTO response = http.post(GATEWAY, baseUrl + "/beneficiaries", secretKey, body, FlutterwaveRecipientResponseDTO.class);
-            if (response != null && "success".equalsIgnoreCase(response.status()) && response.data() != null && response.data().id() != null) {
-                Map<String, Object> r = new HashMap<>();
-                r.put("gateway", Datatypes.Gateway.FLUTTERWAVE);
-                r.put("recipientCode", response.data().id());
-                return r;
-            }
-            log.warn("===== CUSTOMER CREATION FAILED ON FLUTTERWAVE =====");
-            throw new RuntimeException("Customer creation failed.");
-        } catch (PaymentGatewayException e) {
-            log.warn("===== CUSTOMER CREATION FAILED ON FLUTTERWAVE =====");
-            throw new RuntimeException("Customer creation failed.");
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // Transfers (payouts)
-    // ------------------------------------------------------------------
-
-    // Executes an outbound transfer on Flutterwave using the recipient's bank/MoMo details
-    public FlutterwaveTransferResponseDTO transfer(
-            BigDecimal amount,
-            String currencyCode,
-            GatewayRecipientsModel recipient,
-            String reason,
-            String reference
-    ) {
-        log.info("Executing Flutterwave transfer | ref={} | channelCode={} | amount={} {}",
-                reference, recipient.getInstitutionCode(), amount, currencyCode);
-
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("account_bank", recipient.getInstitutionCode());
-        body.put("account_number", recipient.getAccountIdentifier());
+        body.put("account_bank", bankCode);
+        body.put("account_number", accountNumber);
         body.put("amount", amount);
         body.put("currency", currencyCode);
         body.put("reference", reference);
-        body.put("narration", (reason == null || reason.isBlank()) ? "Bank Transfer" : reason);
-
-        // Include beneficiary_name and bank_name when available on the recipient record
-        if (recipient.getAccountName() != null && !recipient.getAccountName().isBlank()) {
-            body.put("beneficiary_name", recipient.getAccountName());
+        body.put("narration", (reason == null || reason.isBlank()) ? "Transfer" : reason);
+        if (accountName != null && !accountName.isBlank()) {
+            body.put("beneficiary_name", accountName);
         }
-        if (recipient.getInstitutionName() != null && !recipient.getInstitutionName().isBlank()) {
-            body.put("bank_name", recipient.getInstitutionName());
+        if (bankName != null && !bankName.isBlank()) {
+            body.put("bank_name", bankName);
         }
-
-        // Send transfer request to Flutterwave and deserialize into FlutterwaveTransferResponseDTO
-        return http.post(
-                GATEWAY,
-                baseUrl + "/v3/transfers",
-                secretKey,
-                body,
-                FlutterwaveTransferResponseDTO.class
-        );
+        // The base URL already ends in /v3
+        return http.post(GATEWAY, baseUrl + "/transfers", secretKey, body, FlutterwaveTransferResponseDTO.class);
     }
 
-    /**
-     * Asks Flutterwave for the status of a transfer (SUCCESSFUL / PENDING / FAILED ...).
-     */
     public String transferStatus(String reference) {
         JsonNode response = http.get(GATEWAY, baseUrl + "/transfers?reference=" + reference, secretKey, JsonNode.class);
         JsonNode first = response == null ? null : response.path("data").path(0);

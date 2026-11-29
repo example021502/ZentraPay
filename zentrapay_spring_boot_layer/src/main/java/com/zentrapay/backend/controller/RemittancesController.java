@@ -2,6 +2,7 @@ package com.zentrapay.backend.controller;
 
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.remit.RemitQuoteResponseDTO;
+import com.zentrapay.backend.dto.remit.RemitQuoteRequestDTO;
 import com.zentrapay.backend.dto.remit.RemitRequestDTO;
 import com.zentrapay.backend.dto.remit.RemitResponseDTO;
 import com.zentrapay.backend.service.remit.RemittancesService;
@@ -24,7 +25,8 @@ import java.util.Map;
 /**
  * Cross-border remittances — ZRemit.
  * <p>
- * POST /api/remittance/send     -> send money to a recipient in ANOTHER country
+ * POST /api/remittance/quote    -> rate, fee and amounts (valid for a few minutes)
+ * POST /api/remittance/send     -> send money using a quote to a recipient in ANOTHER country
  *                                  (same-country recipients are rejected with an
  *                                  explicit message; domestic belongs to /api/payments)
  * GET  /api/remittance/history  -> the caller's past sends
@@ -36,6 +38,15 @@ import java.util.Map;
 public class RemittancesController {
 
     private final RemittancesService remittancesService;
+
+    // Step 1: the rate, fee and amounts the sender must see before sending
+    @PostMapping("/quote")
+    public ResponseEntity<ApiResponse<RemitQuoteResponseDTO>> quote(
+            @CurrentUser AuthenticatedUser user,
+            @Valid @RequestBody RemitQuoteRequestDTO request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                remittancesService.quote(user.getUserId(), request), "Quote created"));
+    }
 
     @PostMapping("/send")
     public ResponseEntity<ApiResponse<Map<String, Object>>> send(

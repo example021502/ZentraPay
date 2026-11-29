@@ -48,6 +48,7 @@ public class BillPaymentModel {
     @Column(name = "token")
     private String token;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private Datatypes.TransactionStatus status = Datatypes.TransactionStatus.PENDING;
 

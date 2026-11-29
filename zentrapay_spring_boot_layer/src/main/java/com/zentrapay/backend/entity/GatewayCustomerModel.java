@@ -22,7 +22,7 @@ import java.util.UUID;
 @Table(name = "gateway_customers",
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_gateway_customers_user_gateway",
-                columnNames = {"user_id", "gateway_id"}
+                columnNames = {"user_id", "gateway"}
         ))
 public class GatewayCustomerModel {
 
@@ -39,6 +39,7 @@ public class GatewayCustomerModel {
     private String name;
 
     // The gateway that issued the customer (gateway_providers.provider_id)
+    @Enumerated(EnumType.STRING)
     @Column(name = "gateway", nullable = false)
     private Datatypes.Gateway gateway;
 

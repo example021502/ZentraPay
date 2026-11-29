@@ -30,6 +30,7 @@ public class InvestmentModel {
     @Column(name = "name", nullable = false, length = 120)
     private String name;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "type", nullable = false, length = 20)
     private Datatypes.InvestmentType type = Datatypes.InvestmentType.OTHERS;
 
@@ -48,9 +49,10 @@ public class InvestmentModel {
     @Column(name = "currency_code", nullable = false, length = 8, updatable = false)
     private String currencyCode;
 
-    @Column(name = "sell_currency_code", nullable = false, length = 8, updatable = false)
+    @Column(name = "sell_currency_code", length = 8)
     private String sellCurrencyCode;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private Datatypes.InvestmentStatus status = Datatypes.InvestmentStatus.ACTIVE;
 

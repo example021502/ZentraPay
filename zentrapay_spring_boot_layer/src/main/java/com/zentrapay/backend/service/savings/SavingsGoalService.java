@@ -11,7 +11,8 @@ import com.zentrapay.backend.exception.ResourceNotFoundException;
 import com.zentrapay.backend.repository.SavingsGoalRepository;
 import com.zentrapay.backend.repository.TransactionRepository;
 import com.zentrapay.backend.repository.UserRepository;
-import com.zentrapay.backend.repository.UserSavingsRepository;
+import com.zentrapay.backend.entity.AccountsModel;
+import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
 import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.service.payment.LedgerOperations;
 import com.zentrapay.backend.service.payment.TransactionRecorder;
@@ -52,7 +53,7 @@ public class SavingsGoalService {
     private final SavingsGoalRepository goalRepository;
     private final TransactionRepository transactionRepository;
     private final UserRepository userRepository;
-    private final UserSavingsRepository userSavingsRepository;
+    private final AccountsServices accountsServices;
     private final LedgerOperations ledgerOperations;
     private final TransactionRecorder transactionRecorder;
     private final TransactionTemplate tx;
@@ -92,20 +93,20 @@ public class SavingsGoalService {
 
         SavingsGoalModel goal = new SavingsGoalModel();
         goal.setUserId(userId);
-        goal.setGoalName(name);
+        goal.setName(name);
         goal.setCurrencyCode(currency);
         goal.setTargetAmount(target);
         goal.setTargetDate(req.targetDate());
         goal.setDescription(clean(req.description()));
         SavingsGoalModel saved = goalRepository.save(goal);
-        log.info("Savings goal {} created for user {}", saved.getGoalId(), userId);
+        log.info("Savings goal {} created for user {}", saved.getId(), userId);
 
         if (initial.signum() > 0) {
             try {
-                return deposit(userId, saved.getGoalId(), initial);
+                return deposit(userId, saved.getId(), initial);
             } catch (RuntimeException e) {
                 // The goal itself exists (empty); the first deposit was refused and is recorded by deposit()
-                log.warn("Savings goal {} created but the first deposit failed: {}", saved.getGoalId(), e.getMessage());
+                log.warn("Savings goal {} created but the first deposit failed: {}", saved.getId(), e.getMessage());
                 throw e;
             }
         }
@@ -138,26 +139,18 @@ public class SavingsGoalService {
                     throw new IllegalArgumentException("This goal is frozen until "
                             + FROZEN_FORMAT.format(goal.getFrozenUntil()) + ". Unfreeze it to save again.");
                 }
-                FiatAccountModel account = requireAccount(userId, goal.getCurrencyCode());
-                if (!"ACTIVE".equalsIgnoreCase(account.getStatus())) {
-                    throw new IllegalArgumentException("Your " + goal.getCurrencyCode() + " account is " + account.getStatus() + " at the moment");
-                }
-                if (account.getBalance().compareTo(amount) < 0) {
-                    throw new IllegalArgumentException("Insufficient balance. Please top up your " + goal.getCurrencyCode() + " account first");
-                }
-                TransactionModel txn = ledgerOperations.debitInternal(attempt, account,
-                        (auto ? "Auto-saved to goal: " : "Saved to goal: ") + goal.getGoalName(),
+                AccountsModel account = requireAccount(userId, goal.getCurrencyCode());
+                accountsServices.requireActive(account);
+                accountsServices.checkBalance(userId, goal.getCurrencyCode(), amount);
+                TransactionModel txn = ledgerOperations.debitInternal(attempt, account.getId(),
+                        (auto ? "Auto-saved to goal: " : "Saved to goal: ") + goal.getName(),
                         auto ? "Auto-save done" : "Money saved",
-                        goal.getCurrencyCode() + " " + amount.toPlainString() + " was added to your goal \"" + goal.getGoalName() + "\".");
+                        goal.getCurrencyCode() + " " + amount.toPlainString() + " was added to your goal \"" + goal.getName() + "\".");
 
                 goal.setSavedAmount(goal.getSavedAmount().add(amount));
                 refreshStatus(goal);
                 goalRepository.save(goal);
-                userSavingsRepository.save(UserSavingsModel.builder()
-                        .userId(userId).currencyCode(goal.getCurrencyCode()).amount(amount)
-                        .source(Datatypes.SavingsSource.MILESTONE).referenceId(goal.getGoalId())
-                        .note(truncate((auto ? "Auto-save, goal: " : "Goal: ") + goal.getGoalName())).build());
-                log.info("Savings: {} {} into goal {} (txn {})", amount, goal.getCurrencyCode(), goal.getGoalId(), txn.getTransactionId());
+                log.info("Savings: {} {} into goal {} (txn {})", amount, goal.getCurrencyCode(), goal.getId(), txn.getId());
                 return goal;
             });
             return toDto(result);
@@ -183,19 +176,15 @@ public class SavingsGoalService {
                     throw new IllegalArgumentException("You only have " + goal.getCurrencyCode() + " "
                             + goal.getSavedAmount().setScale(2, RoundingMode.HALF_UP).toPlainString() + " saved in this goal");
                 }
-                FiatAccountModel account = requireAccount(userId, goal.getCurrencyCode());
-                TransactionModel txn = ledgerOperations.creditInternal(attempt, account,
-                        "Withdrawn from goal: " + goal.getGoalName(), "Savings withdrawn",
-                        goal.getCurrencyCode() + " " + amount.toPlainString() + " was moved from your goal \"" + goal.getGoalName() + "\" to your wallet.");
+                AccountsModel account = requireAccount(userId, goal.getCurrencyCode());
+                TransactionModel txn = ledgerOperations.creditInternal(attempt, account.getId(),
+                        "Withdrawn from goal: " + goal.getName(), "Savings withdrawn",
+                        goal.getCurrencyCode() + " " + amount.toPlainString() + " was moved from your goal \"" + goal.getName() + "\" to your account.");
 
                 goal.setSavedAmount(goal.getSavedAmount().subtract(amount));
                 refreshStatus(goal);
                 goalRepository.save(goal);
-                userSavingsRepository.save(UserSavingsModel.builder()
-                        .userId(userId).currencyCode(goal.getCurrencyCode()).amount(amount.negate())
-                        .source(Datatypes.SavingsSource.MILESTONE).referenceId(goal.getGoalId())
-                        .note(truncate("Withdrawn from goal: " + goal.getGoalName())).build());
-                log.info("Savings: {} {} out of goal {} (txn {})", amount, goal.getCurrencyCode(), goal.getGoalId(), txn.getTransactionId());
+                log.info("Savings: {} {} out of goal {} (txn {})", amount, goal.getCurrencyCode(), goal.getId(), txn.getId());
                 return goal;
             });
             return toDto(result);
@@ -260,7 +249,7 @@ public class SavingsGoalService {
             requireAccount(userId, goal.getCurrencyCode());
             goal.setAutoEnabled(true);
             goal.setAutoAmount(amount);
-            goal.setAutoFrequency(frequency.name());
+            goal.setAutoFrequency(Datatypes.AutoSaveFrequency.valueOf(frequency.name()));
             goal.setAutoNextRun(frequency.next(LocalDateTime.now()));
             log.info("Auto-save on for goal {}: {} {} {}", goalId, amount, goal.getCurrencyCode(), frequency);
             return goalRepository.save(goal);
@@ -298,29 +287,25 @@ public class SavingsGoalService {
                 }
                 goalRepository.delete(goal);
                 log.info("Savings goal {} deleted (it was empty)", goalId);
-                return new DeletedGoalDTO(goalId, goal.getGoalName(), goal.getCurrencyCode(), BigDecimal.ZERO);
+                return new DeletedGoalDTO(goalId, goal.getName(), goal.getCurrencyCode(), BigDecimal.ZERO);
             });
         }
 
         TransactionModel attempt = draft(user, peek, Datatypes.TransactionType.SAVINGS_WITHDRAWAL, saved, false);
-        attempt.setPurpose(truncate("Goal deleted, savings returned: " + peek.getGoalName()));
+        attempt.setPurpose(truncate("Goal deleted, savings returned: " + peek.getName()));
         try {
             return tx.execute(status -> {
                 SavingsGoalModel goal = lockedGoal(userId, goalId);
                 if (goal.getSavedAmount().compareTo(saved) != 0) {
                     throw new IllegalArgumentException("The goal changed while it was being deleted. Please try again.");
                 }
-                FiatAccountModel account = requireAccount(userId, goal.getCurrencyCode());
-                TransactionModel txn = ledgerOperations.creditInternal(attempt, account,
-                        "Goal deleted: " + goal.getGoalName(), "Goal deleted",
-                        goal.getCurrencyCode() + " " + saved.toPlainString() + " from your goal \"" + goal.getGoalName() + "\" was returned to your wallet.");
-                userSavingsRepository.save(UserSavingsModel.builder()
-                        .userId(userId).currencyCode(goal.getCurrencyCode()).amount(saved.negate())
-                        .source(Datatypes.SavingsSource.MILESTONE).referenceId(goal.getGoalId())
-                        .note(truncate("Goal deleted: " + goal.getGoalName())).build());
+                AccountsModel account = requireAccount(userId, goal.getCurrencyCode());
+                TransactionModel txn = ledgerOperations.creditInternal(attempt, account.getId(),
+                        "Goal deleted: " + goal.getName(), "Goal deleted",
+                        goal.getCurrencyCode() + " " + saved.toPlainString() + " from your goal \"" + goal.getName() + "\" was returned to your account.");
                 goalRepository.delete(goal);
-                log.info("Savings goal {} deleted; {} {} returned to the wallet (txn {})", goalId, saved, goal.getCurrencyCode(), txn.getTransactionId());
-                return new DeletedGoalDTO(goalId, goal.getGoalName(), goal.getCurrencyCode(), saved);
+                log.info("Savings goal {} deleted; {} {} returned to the account (txn {})", goalId, saved, goal.getCurrencyCode(), txn.getId());
+                return new DeletedGoalDTO(goalId, goal.getName(), goal.getCurrencyCode(), saved);
             });
         } catch (RuntimeException e) {
             transactionRecorder.recordFailure(attempt, reasonOf(e));
@@ -391,7 +376,7 @@ public class SavingsGoalService {
             if (isFrozen(goal, now)) {
                 return null;
             }
-            goal.setAutoNextRun(Frequency.parse(goal.getAutoFrequency()).next(now));
+            goal.setAutoNextRun(Frequency.valueOf(goal.getAutoFrequency().name()).next(now));
             goalRepository.save(goal);
             return new AutoRun(goal.getUserId(), goal.getAutoAmount());
         });
@@ -461,21 +446,22 @@ public class SavingsGoalService {
         t.setSourceCurrencyCode(goal.getCurrencyCode());
         t.setDestinationCurrencyCode(goal.getCurrencyCode());
         t.setDestinationAmount(amount);
-        t.setPurpose(truncate((deposit ? (auto ? "Auto-saved to goal: " : "Saved to goal: ") : "Withdrawn from goal: ") + goal.getGoalName()));
-        t.setDestinationIdentifier(goal.getGoalId().toString());
+        t.setIdempotencyKey("sav:" + UUID.randomUUID());
+        t.setPurpose(truncate((deposit ? (auto ? "Auto-saved to goal: " : "Saved to goal: ") : "Withdrawn from goal: ") + goal.getName()));
+        t.setDestinationIdentifier(goal.getId().toString());
         String userName = user.getFirstName() + " " + user.getLastName();
         if (deposit) {
-            t.setSenderId(user.getUserId());
+            t.setSenderId(user.getId());
             t.setSenderName(userName);
             t.setSenderEmail(user.getEmail());
             t.setSenderPhoneNumber(user.getPhoneNumber());
-            t.setReceiverName("Goal: " + goal.getGoalName());
+            t.setReceiverName("Goal: " + goal.getName());
         } else {
-            t.setReceiverId(user.getUserId());
+            t.setReceiverId(user.getId());
             t.setReceiverName(userName);
             t.setReceiverEmail(user.getEmail());
             t.setReceiverPhoneNumber(user.getPhoneNumber());
-            t.setSenderName("Goal: " + goal.getGoalName());
+            t.setSenderName("Goal: " + goal.getName());
         }
         return t;
     }
@@ -486,12 +472,9 @@ public class SavingsGoalService {
                 .orElseThrow(() -> new ResourceNotFoundException("Savings goal not found"));
     }
 
-    private FiatAccountModel requireAccount(UUID userId, String currency) {
-        try {
-            return ledgerOperations.walletAccount(userId, currency);
-        } catch (ResourceNotFoundException e) {
-            throw new IllegalArgumentException("You do not have a " + currency + " account yet. Please create one first.");
-        }
+    private AccountsModel requireAccount(UUID userId, String currency) {
+        return accountsServices.findAccount(userId, currency).orElseThrow(() -> new IllegalArgumentException(
+                "You do not have a " + currency + " account yet. Please create one first."));
     }
 
     private UserModel activeUser(UUID userId) {
@@ -529,9 +512,10 @@ public class SavingsGoalService {
     private static GoalDTO toDto(SavingsGoalModel g) {
         // A freeze that has run out is simply "not frozen": nothing has to clear it
         Instant frozenUntil = isFrozen(g, LocalDateTime.now()) ? instant(g.getFrozenUntil()) : null;
-        return new GoalDTO(g.getGoalId(), g.getGoalName(), g.getCurrencyCode(), g.getSavedAmount(),
+        return new GoalDTO(g.getId(), g.getName(), g.getCurrencyCode(), g.getSavedAmount(),
                 g.getTargetAmount(), g.getTargetDate(), g.getStatus(), g.getDescription(),
-                frozenUntil, g.isAutoEnabled(), g.getAutoAmount(), g.getAutoFrequency(),
+                frozenUntil, g.isAutoEnabled(), g.getAutoAmount(),
+                g.getAutoFrequency() == null ? null : g.getAutoFrequency().name(),
                 g.isAutoEnabled() ? instant(g.getAutoNextRun()) : null, instant(g.getCreatedAt()));
     }
 
@@ -547,7 +531,7 @@ public class SavingsGoalService {
             // not a goal id: the row is still shown, just without a link to a goal
         }
         boolean auto = deposit && t.getInternalReferenceId() != null && t.getInternalReferenceId().startsWith(AUTO_REF_PREFIX);
-        return new ActivityDTO(t.getTransactionId(), goalId, name, deposit ? "DEPOSIT" : "WITHDRAWAL", auto,
+        return new ActivityDTO(t.getId(), goalId, name, deposit ? "DEPOSIT" : "WITHDRAWAL", auto,
                 t.getAmount(), t.getSourceCurrencyCode(), t.getStatus() == null ? null : t.getStatus().name(),
                 t.getFailureReason(), instant(t.getCreatedAt()));
     }

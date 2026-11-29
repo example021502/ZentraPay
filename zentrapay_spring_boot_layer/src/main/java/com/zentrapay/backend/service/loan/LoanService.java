@@ -10,6 +10,10 @@ import com.zentrapay.backend.repository.LoanRepository;
 import com.zentrapay.backend.repository.UserProfileRepository;
 import com.zentrapay.backend.repository.UserRepository;
 import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.entity.AccountsModel;
+import com.zentrapay.backend.entity.KYCDocumentModel;
+import com.zentrapay.backend.repository.KYCDocumentRepository;
+import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
 import com.zentrapay.backend.service.payment.LedgerOperations;
 import com.zentrapay.backend.service.payment.TransactionRecorder;
 import lombok.RequiredArgsConstructor;
@@ -67,7 +71,8 @@ public class LoanService {
     private static final int GRADE_B_MAX_TERM = 6;
     private static final BigDecimal GRADE_B_RATE = new BigDecimal("0.1800");
 
-    private static final Set<String> OPEN_STATUSES = Set.of("PENDING", "APPROVED", "ACTIVE");
+    private static final Set<Datatypes.LoanStatus> OPEN_STATUSES = Set.of(
+            Datatypes.LoanStatus.PENDING, Datatypes.LoanStatus.APPROVED, Datatypes.LoanStatus.ACTIVE);
     private static final Set<String> PURPOSES =
             Set.of("BUSINESS", "EDUCATION", "MEDICAL", "RENT", "EMERGENCY", "PERSONAL", "OTHER");
     private static final Set<String> EMPLOYMENT_STATUSES =
@@ -77,6 +82,8 @@ public class LoanService {
     private final LoanRepository loanRepository;
     private final UserRepository userRepository;
     private final UserProfileRepository userProfileRepository;
+    private final KYCDocumentRepository kycDocumentRepository;
+    private final AccountsServices accountsServices;
     private final LedgerOperations ledgerOperations;
     private final TransactionRecorder transactionRecorder;
     private final TransactionTemplate tx;
@@ -100,7 +107,7 @@ public class LoanService {
      */
     @Transactional(readOnly = true)
     public LoanEligibilityDTO eligibility(UUID userId) {
-        return evaluate(loadUser(userId), userProfileRepository.getByUserId(userId),
+        return evaluate(loadUser(userId), userProfileRepository.findById(userId).orElse(null),
                 loanRepository.findByUserIdOrderByAppliedAtDesc(userId));
     }
 
@@ -108,7 +115,7 @@ public class LoanService {
     public LoanDTO apply(UUID userId, LoanApplicationRequestDTO request) {
         log.info("Loan application from user {}", userId);
         UserModel user = loadUser(userId);
-        LoanEligibilityDTO eligibility = evaluate(user, userProfileRepository.getByUserId(userId),
+        LoanEligibilityDTO eligibility = evaluate(user, userProfileRepository.findById(userId).orElse(null),
                 loanRepository.findByUserIdOrderByAppliedAtDesc(userId));
         if (!eligibility.eligible()) {
             throw new IllegalArgumentException(eligibility.requirements().get(0));
@@ -138,7 +145,7 @@ public class LoanService {
         loan.setInterestRate(eligibility.interestRate());
         loan.setTermMonths((short) term);
         loan.setOutstandingBalance(totalRepayable);
-        loan.setStatus("PENDING");
+        loan.setStatus(Datatypes.LoanStatus.PENDING);
         loan.setPurpose(request.purpose().trim().toUpperCase());
         loan.setEmploymentStatus(request.employmentStatus().trim().toUpperCase());
         loan.setEmployerName(clean(request.employerName()));
@@ -163,36 +170,34 @@ public class LoanService {
      * Approves the loan and pays the principal into the borrower's wallet (one all-or-nothing step with the application).
      */
     private void disburse(UserModel user, LoanModel loan) {
-        FiatAccountModel account;
-        try {
-            account = ledgerOperations.walletAccount(user.getUserId(), loan.getCurrencyCode());
-        } catch (ResourceNotFoundException e) {
-            throw new IllegalArgumentException("You need a " + loan.getCurrencyCode() + " account to receive a loan. Please create one first.");
-        }
+        AccountsModel account = accountsServices.findAccount(user.getId(), loan.getCurrencyCode())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "You need a " + loan.getCurrencyCode() + " account to receive a loan. Please create one first."));
         TransactionModel draft = new TransactionModel();
         draft.setInternalReferenceId("LOAN-" + UUID.randomUUID());
+        draft.setIdempotencyKey("loan:" + UUID.randomUUID());
         draft.setTransactionType(Datatypes.TransactionType.LOAN_DISBURSEMENT);
         draft.setAmount(loan.getPrincipalAmount());
         draft.setSourceCurrencyCode(loan.getCurrencyCode());
         draft.setDestinationCurrencyCode(loan.getCurrencyCode());
         draft.setDestinationAmount(loan.getPrincipalAmount());
-        draft.setPurpose("Loan paid into your wallet");
+        draft.setPurpose("Loan paid into your account");
         draft.setSenderName("ZentraPay Loans");
-        draft.setReceiverId(user.getUserId());
+        draft.setReceiverId(user.getId());
         draft.setReceiverName(user.getFirstName() + " " + user.getLastName());
         draft.setReceiverEmail(user.getEmail());
         draft.setReceiverPhoneNumber(user.getPhoneNumber());
         draft.setDestinationIdentifier(account.getZentag());
-        TransactionModel txn = ledgerOperations.creditInternal(draft, account, "Loan disbursement", "Loan approved",
-                "Your loan of " + loan.getCurrencyCode() + " " + loan.getPrincipalAmount().toPlainString() + " has been paid into your wallet.");
+        TransactionModel txn = ledgerOperations.creditInternal(draft, account.getId(), "Loan disbursement", "Loan approved",
+                "Your loan of " + loan.getCurrencyCode() + " " + loan.getPrincipalAmount().toPlainString() + " has been paid into your account.");
 
-        loan.setStatus("ACTIVE");
+        loan.setStatus(Datatypes.LoanStatus.ACTIVE);
         loan.setApprovedAt(LocalDateTime.now());
         loan.setDueDate(LocalDate.now().plusMonths(loan.getTermMonths()));
-        loan.setDisbursementTransactionId(txn.getTransactionId());
-        loan.setDecisionNote("Approved and paid into your wallet");
+        loan.setDisbursementTransactionId(txn.getId());
+        loan.setDecisionNote("Approved and paid into your account");
         loanRepository.save(loan);
-        log.info("Loan {} approved and disbursed to user {}", loan.getLoanId(), user.getUserId());
+        log.info("Loan {} approved and disbursed to user {}", loan.getId(), user.getId());
     }
 
     /**
@@ -214,13 +219,14 @@ public class LoanService {
 
         TransactionModel attempt = new TransactionModel();
         attempt.setInternalReferenceId("LREPAY-" + UUID.randomUUID());
+        attempt.setIdempotencyKey("loan:" + UUID.randomUUID());
         attempt.setTransactionType(Datatypes.TransactionType.LOAN_REPAYMENT);
         attempt.setAmount(amount);
         attempt.setSourceCurrencyCode(peek.getCurrencyCode());
         attempt.setDestinationCurrencyCode(peek.getCurrencyCode());
         attempt.setDestinationAmount(amount);
         attempt.setPurpose("Loan repayment");
-        attempt.setDestinationIdentifier(peek.getLoanId().toString());
+        attempt.setDestinationIdentifier(peek.getId().toString());
         attempt.setSenderId(userId);
         attempt.setSenderName(user.getFirstName() + " " + user.getLastName());
         attempt.setSenderEmail(user.getEmail());
@@ -231,8 +237,8 @@ public class LoanService {
             LoanModel result = tx.execute(status -> {
                 LoanModel loan = loanRepository.findOwnedForUpdate(loanId, userId)
                         .orElseThrow(() -> new ResourceNotFoundException("Loan not found"));
-                if (!loan.getStatus().equals("ACTIVE") && !loan.getStatus().equals("APPROVED")) {
-                    throw new IllegalArgumentException(loan.getStatus().equals("PENDING")
+                if (loan.getStatus() != Datatypes.LoanStatus.ACTIVE && loan.getStatus() != Datatypes.LoanStatus.APPROVED) {
+                    throw new IllegalArgumentException(loan.getStatus() == Datatypes.LoanStatus.PENDING
                             ? "This loan has not been approved yet, so there is nothing to repay."
                             : "This loan has nothing left to repay.");
                 }
@@ -240,26 +246,19 @@ public class LoanService {
                     throw new IllegalArgumentException("That is more than the "
                             + loan.getCurrencyCode() + " " + loan.getOutstandingBalance().setScale(2, RoundingMode.HALF_UP).toPlainString() + " you owe.");
                 }
-                FiatAccountModel account;
-                try {
-                    account = ledgerOperations.walletAccount(userId, loan.getCurrencyCode());
-                } catch (ResourceNotFoundException e) {
-                    throw new IllegalArgumentException("You do not have a " + loan.getCurrencyCode() + " account to pay from.");
-                }
-                if (!"ACTIVE".equalsIgnoreCase(account.getStatus())) {
-                    throw new IllegalArgumentException("Your " + loan.getCurrencyCode() + " account is " + account.getStatus() + " at the moment");
-                }
-                if (account.getBalance().compareTo(amount) < 0) {
-                    throw new IllegalArgumentException("Insufficient balance. Please top up your " + loan.getCurrencyCode() + " account first");
-                }
-                ledgerOperations.debitInternal(attempt, account, "Loan repayment", "Loan repayment received",
+                AccountsModel account = accountsServices.findAccount(userId, loan.getCurrencyCode())
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "You do not have a " + loan.getCurrencyCode() + " account to pay from."));
+                accountsServices.requireActive(account);
+                accountsServices.checkBalance(userId, loan.getCurrencyCode(), amount);
+                ledgerOperations.debitInternal(attempt, account.getId(), "Loan repayment", "Loan repayment received",
                         "We received your repayment of " + loan.getCurrencyCode() + " " + amount.toPlainString() + ".");
 
                 BigDecimal left = loan.getOutstandingBalance().subtract(amount).setScale(2, RoundingMode.HALF_UP);
                 loan.setOutstandingBalance(left);
                 loan.setRepaidAmount(loan.getRepaidAmount().add(amount));
                 if (left.signum() <= 0) {
-                    loan.setStatus("CLOSED");
+                    loan.setStatus(Datatypes.LoanStatus.CLOSED);
                     loan.setClosedAt(LocalDateTime.now());
                     loan.setDecisionNote("Fully repaid");
                 }
@@ -287,21 +286,24 @@ public class LoanService {
                     ? "Verify your identity (KYC Level 2) to unlock loans. Add your ID, address and a selfie in your profile."
                     : "Finish your identity verification (KYC Level 2) to unlock loans. Upload the remaining documents in your profile.");
         }
+        boolean rejected = kycDocumentRepository.findFirstByUserIdOrderBySubmittedAtDesc(user.getId())
+                .map(KYCDocumentModel::getVerificationStatus)
+                .filter(s -> s == Datatypes.KYCDocumentVerificationStatus.REJECTED)
+                .isPresent();
+        if (rejected) {
+            blockers.add("Your identity verification needs to be updated before you can borrow.");
+        }
         if (profile != null) {
-            String kycStatus = lower(profile.getKYCStatus());
-            if (kycStatus.equals("rejected") || kycStatus.equals("expired")) {
-                blockers.add("Your identity verification needs to be updated before you can borrow.");
-            }
             Datatypes.AntiMoneyStatuses aml = profile.getAntiMoneyLaunderingStatus();
-            if (aml.equals(Datatypes.AntiMoneyStatuses.FLAGGED) || aml.equals(Datatypes.AntiMoneyStatuses.IN_REVIEW)) {
+            if (aml == Datatypes.AntiMoneyStatuses.FLAGGED || aml == Datatypes.AntiMoneyStatuses.IN_REVIEW) {
                 blockers.add("Your account is under review. Please contact support.");
             }
-            if (lower(profile.getRiskScoreLevel()).equals("high")) {
+            if (profile.getRiskScoreLevel() == Datatypes.UserRiskScoreLevel.HIGH) {
                 blockers.add("We can't offer you a loan right now.");
             }
         }
         for (LoanModel loan : loans) {
-            if (loan.getStatus().equals("DEFAULTED")) {
+            if (loan.getStatus() == Datatypes.LoanStatus.DEFAULT) {
                 blockers.add("Please clear your overdue loan before applying for another.");
                 break;
             }
@@ -311,7 +313,7 @@ public class LoanService {
             }
         }
 
-        boolean gradeA = profile != null && lower(profile.getRiskScoreLevel()).equals("low");
+        boolean gradeA = profile != null && profile.getRiskScoreLevel() == Datatypes.UserRiskScoreLevel.LOW;
         boolean eligible = blockers.isEmpty();
         return new LoanEligibilityDTO(
                 eligible,
@@ -391,17 +393,14 @@ public class LoanService {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
-    private static String lower(String value) {
-        return value == null ? "" : value.trim().toLowerCase();
-    }
 
     private static LoanDTO toDTO(LoanModel l) {
         BigDecimal installment = l.getTermMonths() > 0
                 ? totalRepayable(l.getPrincipalAmount(), l.getInterestRate(), l.getTermMonths())
                 .divide(BigDecimal.valueOf(l.getTermMonths()), 2, RoundingMode.HALF_UP)
                 : null;
-        return new LoanDTO(l.getLoanId(), l.getCurrencyCode(), l.getPrincipalAmount(), l.getInterestRate(),
-                (int) l.getTermMonths(), l.getOutstandingBalance(), installment, l.getStatus(), l.getPurpose(),
+        return new LoanDTO(l.getId(), l.getCurrencyCode(), l.getPrincipalAmount(), l.getInterestRate(),
+                (int) l.getTermMonths(), l.getOutstandingBalance(), installment, l.getStatus().name(), l.getPurpose(),
                 l.getDueDate(), l.getAppliedAt(), l.getDecisionNote());
     }
 }

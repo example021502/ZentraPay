@@ -1,5 +1,6 @@
 package com.zentrapay.backend.controller;
 
+import com.zentrapay.backend.service.payment.AccountFundingService;
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.payment.CheckoutResponseDTO;
 import com.zentrapay.backend.dto.payment.TopupRequestDTO;
@@ -8,7 +9,6 @@ import com.zentrapay.backend.dto.payment.TopupVerifyDTO;
 import com.zentrapay.backend.service.card.SavedCardChargeService;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.common.Datatypes;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -20,15 +20,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Wallet top-up, as called by the app's top-up screen.
+ * Account top-up, as called by the app's top-up screen.
  *
  * <pre>
- * POST /api/topup/paystack      start a top-up checkout on Paystack     -> accessCode (SDK) + authorizationUrl
- * POST /api/topup/flutterwave   start a top-up checkout on Flutterwave  -> authorizationUrl (hosted pay page)
+ * POST /api/topup/checkout      start a top-up checkout; the reply names the gateway used
+ *                              (/paystack and /flutterwave are older names for the same call)
  * POST /api/topup/card         top up by charging a saved card (PIN)       -> SUCCESS / PENDING / FAILED
  * GET  /api/topup/verify/{ref}  where the top-up stands (SUCCESS / PENDING / FAILED)
  * </pre>
- * Nothing is credited by these calls: the wallet is credited only after the gateway confirms the payment
+ * Nothing is credited by these calls: the account is credited only after the gateway confirms the payment
  * (webhook, or {@code verify} asking the gateway directly), with the amount re-checked.
  */
 @RestController
@@ -36,24 +36,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class TopupController {
 
-    private final WalletFundingService walletFundingService;
+    private final AccountFundingService accountFundingService;
     private final SavedCardChargeService savedCardChargeService;
 
-    @PostMapping("/paystack")
-    public ResponseEntity<ApiResponse<CheckoutResponseDTO>> paystack(
+    // The server picks the gateway (Paystack, then Flutterwave); the two older paths behave the same
+    @PostMapping({"/checkout", "/paystack", "/flutterwave"})
+    public ResponseEntity<ApiResponse<CheckoutResponseDTO>> checkout(
             @CurrentUser AuthenticatedUser user, @Valid @RequestBody TopupRequestDTO request) {
         return ResponseEntity.ok(ApiResponse.success(
-                walletFundingService.startCheckout(user.getUserId(), request.amount(), request.currencyCode(),
-                        Datatypes.PaymentGateway.PAYSTACK, Boolean.TRUE.equals(request.saveCard())),
-                "Checkout created"));
-    }
-
-    @PostMapping("/flutterwave")
-    public ResponseEntity<ApiResponse<CheckoutResponseDTO>> flutterwave(
-            @CurrentUser AuthenticatedUser user, @Valid @RequestBody TopupRequestDTO request) {
-        return ResponseEntity.ok(ApiResponse.success(
-                walletFundingService.startCheckout(user.getUserId(), request.amount(), request.currencyCode(),
-                        Datatypes.PaymentGateway.FLUTTERWAVE, Boolean.TRUE.equals(request.saveCard())),
+                accountFundingService.startCheckout(user.getUserId(), request.amount(), request.currencyCode(),
+                        Boolean.TRUE.equals(request.saveCard())),
                 "Checkout created"));
     }
 
@@ -73,6 +65,6 @@ public class TopupController {
     public ResponseEntity<ApiResponse<TopupVerifyDTO>> verify(
             @CurrentUser AuthenticatedUser user, @PathVariable String reference) {
         return ResponseEntity.ok(ApiResponse.success(
-                walletFundingService.verifyTopup(user.getUserId(), reference), "Top-up status"));
+                accountFundingService.verifyTopup(user.getUserId(), reference), "Top-up status"));
     }
 }

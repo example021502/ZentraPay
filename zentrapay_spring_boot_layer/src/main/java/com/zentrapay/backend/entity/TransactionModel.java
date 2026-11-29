@@ -108,6 +108,7 @@ public class TransactionModel {
     private Datatypes.TransactionType transactionType;
 
     // Payment gateway or provider ID used to process the transaction, if applicable
+    @Enumerated(EnumType.STRING)
     @Column(name = "gateway")
     private Datatypes.Gateway gateway;
 

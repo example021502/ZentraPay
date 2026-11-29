@@ -52,7 +52,7 @@ class AttemptLimiterTest {
         PinService pins = new PinService(encoder, limiter);
         ReflectionTestUtils.setField(pins, "pinPepper", "pepper");
         UserModel user = new UserModel();
-        user.setUserId(UUID.randomUUID());
+        user.setId(UUID.randomUUID());
         user.setTransactionPinHash(encoder.encode("1234" + "pepper"));
 
         assertTrue(pins.matches(user, "1234"));

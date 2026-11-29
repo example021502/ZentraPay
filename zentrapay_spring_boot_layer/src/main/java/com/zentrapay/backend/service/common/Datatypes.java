@@ -100,7 +100,8 @@ public class Datatypes {
     public enum AccountStatus {
         ACTIVE("active"),
         FROZEN("frozen"),
-        SUSPENDED("suspended");
+        SUSPENDED("suspended"),
+        PENDING("pending");
 
         private final String status;
 
@@ -147,7 +148,7 @@ public class Datatypes {
         }
 
     }
-    
+
     public enum TransactionType {
         // Comment: Funding the system (User depositing money via external payment gateways)
         CASH_IN_MOMO("cash_in_momo"),
@@ -180,7 +181,10 @@ public class Datatypes {
 
         // Comment: Platform operational adjustments, fees, and refunds
         PLATFORM_FEE("platform_fee"),
-        REFUND("refund");
+        REFUND("refund"),
+
+        // Comment: Money moved between two accounts of the same user by the platform currency converter
+        CURRENCY_CONVERSION("currency_conversion");
 
         private final String type;
 
@@ -545,6 +549,7 @@ public class Datatypes {
 
     public enum CommandType {
         VOICE("voice"),
+        CHAT("chat"),
         TEXT("text");
 
         private final String type;

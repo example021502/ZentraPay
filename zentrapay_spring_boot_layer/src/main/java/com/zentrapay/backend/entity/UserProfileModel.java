@@ -18,7 +18,6 @@ import java.util.UUID;
         name = "user_profiles",
         indexes = {
                 // Speeds up querying profiles awaiting or completed in KYC review workflows.
-                @Index(name = "idx_user_profiles_kyc_status", columnList = "kyc_status"),
                 // Speeds up AML/sanctions screening queues and compliance audits.
                 @Index(name = "idx_user_profiles_aml_status", columnList = "anti_money_laundering_status")
         }
@@ -72,6 +71,7 @@ public class UserProfileModel {
     private boolean isPoliticallyExposedPerson;
 
     // Assessed risk tier/level (e.g., LOW, MEDIUM, HIGH).
+    @Enumerated(EnumType.STRING)
     @Column(name = "risk_score_level", length = 20)
     private Datatypes.UserRiskScoreLevel riskScoreLevel = Datatypes.UserRiskScoreLevel.LOW;
 

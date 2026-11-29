@@ -15,8 +15,6 @@ public interface UserBankRepository extends JpaRepository<UserBankModel, UUID> {
     @Query("SELECT ub.bankId FROM UserBankModel ub WHERE ub.userId = :userId AND ub.bankId IS NOT NULL")
     List<UUID> getBankIdsByUserId(@Param("userId") UUID userId);
 
-    @Query("SELECT ub.balance FROM UserBankModel ub WHERE ub.userId = :userId AND ub.bankId = :bankId")
-    UserBankModel getBalanceByUserIdAndBankId(@Param("userId") UUID userId, @Param("bankId") UUID bankId);
 
     /** Return every linked row for a user so the UI can render the horizontal strip. */
     List<UserBankModel> findByUserId(UUID userId);

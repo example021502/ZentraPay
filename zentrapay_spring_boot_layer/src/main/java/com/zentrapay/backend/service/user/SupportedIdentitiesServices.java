@@ -22,7 +22,11 @@ public class SupportedIdentitiesServices {
     public String getIdentityType(String countryCode) {
         log.info("===== GETTINT THE IDENTITY TYPE FOR A {} USER.", countryCode);
 
-        return supportedIdentitiesRepository.getIdentityTypeByCountryCode(countryCode);
+        return supportedIdentitiesRepository.findByCountryCodeIgnoreCase(countryCode).stream()
+                .filter(SupportedIdentityTypesModel::isActive)
+                .map(SupportedIdentityTypesModel::getIdentityTypeKey)
+                .findFirst()
+                .orElse(null);
     }
 
 }

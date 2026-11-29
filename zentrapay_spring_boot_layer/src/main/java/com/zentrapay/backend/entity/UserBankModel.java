@@ -60,6 +60,7 @@ public class UserBankModel {
     private String lastDigits = "";
 
     // Open-banking link state (e.g., active, disconnected, reauth_required).
+    @Enumerated(EnumType.STRING)
     @Column(name = "connection_status", nullable = false, length = 30)
     private Datatypes.UserBankConnectionStatus connectionStatus = Datatypes.UserBankConnectionStatus.ACTIVE;
 

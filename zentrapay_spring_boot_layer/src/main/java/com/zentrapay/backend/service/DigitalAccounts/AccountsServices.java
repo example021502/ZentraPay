@@ -1,228 +1,281 @@
 package com.zentrapay.backend.service.DigitalAccounts;
 
-import com.zentrapay.backend.dto.wallet.*;
-import com.zentrapay.backend.entity.*;
+import com.zentrapay.backend.dto.accounts.*;
+import com.zentrapay.backend.dto.gateway.NewCryptoAccountResponseDTO;
+import com.zentrapay.backend.entity.AccountsModel;
+import com.zentrapay.backend.entity.CryptoAccountModel;
+import com.zentrapay.backend.entity.UserModel;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
 import com.zentrapay.backend.repository.AccountsRepository;
+import com.zentrapay.backend.repository.CryptoAccountRepository;
+import com.zentrapay.backend.repository.UserRepository;
 import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.service.common.Money;
 import com.zentrapay.backend.service.common.Utils;
-import com.zentrapay.backend.service.user.UsersService;
+import com.zentrapay.backend.service.gateway.GatewayServices;
+import com.zentrapay.backend.service.region.CurrencyCatalog;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
+// A user's money accounts: one per currency
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AccountsServices {
 
-    private final CryptoAccountsServices cryptoAccountsServices;
-    private final UsersService usersService;
     private final AccountsRepository accounts;
-
+    private final CryptoAccountRepository cryptoAccountRepository;
+    private final UserRepository users;
     private final CurrenciesServices currenciesServices;
+    private final CryptoAccountsServices cryptoAccountsServices;
+    private final EntityManager entityManager;
+    private final GatewayServices gatewayServices;
 
     @Transactional(readOnly = true)
-    public void checkAccount(UUID userId, String currencyCode) {
-        if (!accounts.existsByUserIdAndCurrencyCode(userId, currencyCode)) {
-            throw new RuntimeException("Account not found.");
-        }
+    public AccountsResponse all(UUID userId) {
+        List<FiatAccounts> fiat = accounts.findByUserIdOrderByCreatedAtAsc(userId).stream()
+                .map(AccountsServices::toFiatDTO)
+                .toList();
+        List<CryptoAccounts> crypto = cryptoAccountsServices.getAccount(userId).stream()
+                .map(c -> new CryptoAccounts(
+                                c.getId(),
+                                c.getCurrencyCode(),
+                                c.getNetworkName(),
+                                c.getAddress(),
+                                c.getBalance(),
+                                c.isDefault(),
+                                c.getStatus(),
+                                c.getCreatedAt()
+                        )
+                )
+                .toList();
+        return new AccountsResponse(fiat, crypto);
     }
 
+    // Currencies the user can still openFiat an account in
     @Transactional(readOnly = true)
-    public BigDecimal getBalance(UUID userId, String currencyCode) {
-        return accounts.getBalanceByUserIdAndCurrencyCode(userId, currencyCode);
+    public List<SupportedCurrencies> getSupportedCurrencies(UUID userId) {
+        return currenciesServices.getCurrenciesExcept(accounts.getCurrencyCodesByUserId(userId));
     }
 
     @Transactional
-    public BigDecimal debit(BigDecimal amount, String currencyCode, UUID userId) {
-
-        AccountsModel account = accounts.findByUserIdAndCurrencyCodeForUpdate(userId, currencyCode).orElseThrow(() -> new RuntimeException("Account not found."));
-        if (account.getBalance().compareTo(amount) < 0) {
-            throw new RuntimeException("Insufficiency funds.");
+    public FiatAccounts newFiatAccount(UUID userId, NewFiatAccountRequest req) {
+        UserModel user = users.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        String currency = currenciesServices.requireSupportedCurrency(req.currencyCode());
+        if (accounts.existsByUserIdAndCurrencyCode(userId, currency)) {
+            throw new IllegalArgumentException("You already have a " + currency + " account");
         }
-
-        BigDecimal newBalance = account.getBalance().subtract(amount);
-        account.setBalance(newBalance);
-        accounts.save(account);
-        return newBalance;
+        boolean first = accounts.findByUserIdOrderByCreatedAtAsc(userId).isEmpty();
+        return toFiatDTO(openFiat(user, currency, req.accountName().trim(), first));
     }
 
     @Transactional
-    public BigDecimal credit(BigDecimal amount, String currencyCode, UUID userId) {
-        AccountsModel account = accounts.findByUserIdAndCurrencyCodeForUpdate(userId, currencyCode).orElseThrow(() -> new RuntimeException("Account not found."));
-        BigDecimal newBalance = account.getBalance().add(amount);
-        account.setBalance(newBalance);
-        accounts.save(account);
-        return newBalance;
-    }
-
-
-    @Transactional
-    public FiatDigitalAccountDTO createFiatAccount(
-            UUID userId,
-            CreateFiatAccountRequest req
-    ) {
-        // Opens a new currency account in the user's wallet (one account per currency)
-        log.info("==== CREATING THE USER ACCOUNT... ====");
-        UserModel user = usersService.getUser(userId);
-        AccountsModel account = new AccountsModel();
-        account.setUserId(userId);
-        account.setLabel(req.accountName());
-        account.setEmail(user.getEmail());
-        account.setCurrencyCode(req.currencyCode());
-        account.setZentag(Utils.getZentag(req.currencyCode(), user.getPhoneNumber()));
-        account.setPhoneNumber(user.getPhoneNumber());
-        account = accounts.save(account);
-        return new FiatDigitalAccountDTO(
-                account.getId(),
-                account.getZentag(),
-                account.getCurrencyCode(),
-                account.getStatus(),
-                account.getPhoneNumber(),
-                account.getLabel(),
-                account.getBalance(),
-                account.getActive(),
-                account.isDefault(),
-                account.getCreatedAt()
+    public CryptoAccounts newCryptoAccount(UUID userId, NewCryptoAccountRequest req) {
+        UserModel user = users.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        String currency = currenciesServices.requireSupportedCurrency(req.currencyCode());
+        if (cryptoAccountRepository.existsByUserIdAndNetworkCodeAndCurrencyCodeIgnoreCase(
+                userId,
+                req.networkCode(),
+                currency
+        )) {
+            throw new IllegalArgumentException("You already have a " + currency + " crypto account.");
+        }
+        NewCryptoAccountResponseDTO response = gatewayServices.createNewCryptoAccount();
+        return toCryptoDTO(openCrypto(
+                        user.getId(),
+                        req.accountName(),
+                        req.provider(),
+                        response.data().providerWalletId(),
+                        req.networkName(),
+                        req.networkCode(),
+                        req.chainId(),
+                        response.data().address(),
+                        req.currencyCode(),
+                        req.isDefault(),
+                        Datatypes.AccountStatus.valueOf(response.data().status())
+                )
         );
     }
 
+    // The account every new user starts with, in the national currency of their country
     @Transactional
-    public void createDefaultFiatAccount(
-            String label,
-            UUID userId,
-            String email,
-            String currencyCode,
-            String zentag,
-            String phoneNumber
-    ) {
-        // Opens a new currency account in the user's wallet (one account per currency)
-        log.info("==== CREATING THE USER DEFAULT ACCOUNT... ====");
+    public void createDefaultFiatAccount(UserModel user, String currencyCode) {
+        String currency = currenciesServices.requireSupportedCurrency(currencyCode);
+        accounts.findByUserIdAndCurrencyCode(user.getId(), currency)
+                .orElseGet(() -> openFiat(user, currency, defaultLabel(currency), true));
+    }
+
+    // Used where the platform itself moves money into a currency the user does not hold yet
+    @Transactional
+    public AccountsModel getOrCreateAccount(UserModel user, String currencyCode) {
+        String currency = currenciesServices.requireSupportedCurrency(currencyCode);
+        return accounts.findByUserIdAndCurrencyCode(user.getId(), currency)
+                .orElseGet(() -> openFiat(user, currency, defaultLabel(currency), false));
+    }
+
+    private AccountsModel openFiat(UserModel user, String currency, String label, boolean isDefault) {
+        log.info("Opening a {} account for user {}", currency, user.getId());
         AccountsModel account = new AccountsModel();
-        account.setUserId(userId);
+        account.setUserId(user.getId());
         account.setLabel(label);
-        account.setEmail(email);
-        account.setCurrencyCode(currencyCode);
-        account.setZentag(zentag);
-        account.setPhoneNumber(phoneNumber);
-        accounts.save(account);
+        account.setEmail(user.getEmail());
+        account.setPhoneNumber(user.getPhoneNumber());
+        account.setCurrencyCode(currency);
+        account.setZentag(Utils.getZentag(currency, user.getPhoneNumber()));
+        account.setDefault(isDefault);
+        return accounts.saveAndFlush(account);
+    }
+
+    private CryptoAccountModel openCrypto(
+            UUID userId,
+            String label,
+            String provider,
+            String providerWalletId,
+            String networkName,
+            String networkCode,
+            String chainId,
+            String address,
+            String currencyCode,
+            boolean isDefault,
+            Datatypes.AccountStatus status
+    ) {
+        log.info("==== saving the new crypto account... ====");
+        CryptoAccountModel c = new CryptoAccountModel();
+        c.setUserId(userId);
+        c.setLabel(label);
+        c.setProvider(provider);
+        c.setProviderWalletId(providerWalletId);
+        c.setNetworkName(networkName);
+        c.setNetworkCode(networkCode);
+        c.setChainId(chainId);
+        c.setAddress(address);
+        c.setBalance(BigDecimal.ZERO);
+        c.setCurrencyCode(currencyCode);
+        c.setDefault(isDefault);
+        c.setStatus(status);
+
+        return cryptoAccountRepository.saveAndFlush(c);
+    }
+
+    private static String defaultLabel(String currency) {
+        return CurrencyCatalog.name(currency) + " account";
     }
 
     @Transactional(readOnly = true)
-    public List<SupportedCurrencyDTO> getSupportedCurrencies(UUID userId) {
-        List<String> codes = accounts.getCurrencyCodesByUserId(userId);
-        return currenciesServices.getCurrencies(codes);
-    }
-
     public boolean accountExists(UUID userId, String currencyCode) {
-        return accounts.existsByUserIdAndCurrencyCode(userId, currencyCode);
+        return accounts.existsByUserIdAndCurrencyCode(userId, Money.code(currencyCode));
     }
 
-    @Transactional(readOnly = true)
-    public void requireActiveDigitalAccount(UUID userId, String currencyCode) {
-        AccountsModel a = getAccount(userId, currencyCode, null);
-        if (!Datatypes.AccountStatus.ACTIVE.equals(a.getActive())) {
-            throw new RuntimeException("You account is currently " + a.getActive() + ". Please contact customer support to resolve this issue.");
+    public Optional<AccountsModel> findAccount(UUID userId, String currencyCode) {
+        return accounts.findByUserIdAndCurrencyCode(userId, Money.code(currencyCode));
+    }
+
+    public Optional<AccountsModel> findByZentag(String zentag) {
+        return zentag == null || zentag.isBlank() ? Optional.empty() : accounts.findByZentagIgnoreCase(zentag.trim());
+    }
+
+    public AccountsModel requireAccount(UUID userId, String currencyCode) {
+        String currency = Money.code(currencyCode);
+        return accounts.findByUserIdAndCurrencyCode(userId, currency)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "You don't have a " + currency + " account yet. Create it first."));
+    }
+
+    // An account the user may use right now
+    public AccountsModel requireActiveAccount(UUID userId, String currencyCode) {
+        AccountsModel account = requireAccount(userId, currencyCode);
+        requireActive(account);
+        return account;
+    }
+
+    public void requireActive(AccountsModel account) {
+        Datatypes.AccountStatus state = account.getStatus();
+        if (state != Datatypes.AccountStatus.ACTIVE) {
+            throw new IllegalArgumentException("Your " + account.getCurrencyCode() + " account is "
+                    + state.name().toLowerCase() + ". Please contact support.");
         }
     }
 
+    // Early, friendly balance check. The binding check happens again under the row lock in debit()
     public AccountsModel checkBalance(UUID userId, String currencyCode, BigDecimal amount) {
-        AccountsModel a = getAccount(userId, currencyCode, null);
-        if (a.getBalance().compareTo(amount) < 0) {
-            throw new RuntimeException("Insufficiency funds.");
+        AccountsModel account = requireActiveAccount(userId, currencyCode);
+        if (account.getBalance().compareTo(amount) < 0) {
+            throw insufficient(account.getCurrencyCode());
         }
-        return a;
+        return account;
     }
 
-    public AccountsModel getAccount(UUID userId, String currencyCode, String merchantReference) {
-        return accounts.getAccountByUserIdAndCurrencyCodeOrMerchantReference(userId, currencyCode, merchantReference)
-                .orElseThrow(() -> new RuntimeException("Account not found."));
+    // Locks the account row until the surrounding transaction ends and re-reads its current balance
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AccountsModel lock(UUID accountId) {
+        AccountsModel account = accounts.findByIdForUpdate(accountId)
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+        entityManager.refresh(account);
+        return account;
     }
 
-    public AccountsModel getAccount(UUID accountId) {
-        return accounts.findById(accountId)
-                .orElseThrow(() -> new RuntimeException("Account not found."));
+    // The account passed in must have been obtained with lock()
+    @Transactional(propagation = Propagation.MANDATORY)
+    public BigDecimal debit(AccountsModel locked, BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Amount must be greater than zero");
+        }
+        if (locked.getBalance().compareTo(amount) < 0) {
+            throw insufficient(locked.getCurrencyCode());
+        }
+        locked.setBalance(locked.getBalance().subtract(amount));
+        accounts.save(locked);
+        return locked.getBalance();
     }
 
-
-    public AccountsBalancesResponseDTO getAccounts(UUID userId) {
-        List<FiatDigitalAccountDTO> fiatAccounts = accounts.getAccountsByUserId(userId).stream()
-                .map(a -> new FiatDigitalAccountDTO(
-                        a.getId(),
-                        a.getZentag(),
-                        a.getCurrencyCode(),
-                        a.getStatus(),
-                        a.getPhoneNumber(),
-                        a.getLabel(),
-                        a.getBalance(),
-                        a.getActive(),
-                        a.isDefault(),
-                        a.getCreatedAt()
-                )).toList();
-
-        List<CryptoAccountDTO> cryptoAccounts = cryptoAccountsServices.getAccount(userId).stream()
-                .map(c -> new CryptoAccountDTO(
-                        c.getId(),
-                        c.getCurrencyCode(),
-                        c.getNetwork(),
-                        c.getAddress(),
-                        c.getBalance(),
-                        c.getIsDefault(),
-                        c.getStatus(),
-                        c.getCreatedAt()
-                )).toList();
-
-        return new AccountsBalancesResponseDTO(
-                fiatAccounts,
-                cryptoAccounts
-        );
+    @Transactional(propagation = Propagation.MANDATORY)
+    public BigDecimal credit(AccountsModel locked, BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Amount must be greater than zero");
+        }
+        locked.setBalance(locked.getBalance().add(amount));
+        accounts.save(locked);
+        return locked.getBalance();
     }
 
-    public String getZentag(UUID userId, String currencyCode) {
-        return accounts.getMerchantReferenceByUserId(userId, currencyCode);
+    private static IllegalArgumentException insufficient(String currency) {
+        return new IllegalArgumentException("Insufficient balance. Please top up your " + currency + " account first");
     }
 
-    @Transactional
-    public AccountsModel getAndLockAccountForUpdate(UUID userId, String currencyCode) {
-        return accounts.findByUserIdAndCurrencyCodeForUpdate(userId, currencyCode)
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found."));
-
+    private static FiatAccounts toFiatDTO(AccountsModel a) {
+        return new FiatAccounts(
+                a.getId(),
+                a.getZentag(),
+                a.getCurrencyCode(),
+                a.getStatus(),
+                a.getPhoneNumber(),
+                a.getLabel(),
+                a.getBalance(),
+                a.isDefault(),
+                a.getCreatedAt());
     }
 
-    @Transactional
-    public AccountsModel getAndLockAccountForUpdate(UUID accountId) {
-        return accounts.findByIdForUpdate(accountId)
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found."));
-
+    private static CryptoAccounts toCryptoDTO(CryptoAccountModel a) {
+        return new CryptoAccounts(
+                a.getId(),
+                a.getLabel(),
+                a.getCurrencyCode(),
+                a.getNetworkName(),
+                a.getBalance(),
+                a.isDefault(),
+                a.getStatus(),
+                a.getCreatedAt());
     }
-
-    @Transactional
-    public UUID getOrCreateSystemClearingAccount(Datatypes.AccountTypes type, String currencyCode) {
-        return accounts.getAccountByTypeAndCurrencyCodeForUpdate(type, currencyCode)
-                .orElseGet(() -> {
-                    AccountsModel a = new AccountsModel();
-                    a.setCurrencyCode(currencyCode);
-                    a.setAccountType(Datatypes.AccountTypes.CLEARING);
-                    return accounts.save(a);
-                }).getId();
-    }
-
-    @Transactional
-    public UUID getOrCreateSystemFloatAccount(Datatypes.Gateway gateway, String currencyCode) {
-        return accounts.gatAccountByLabelIgnoreCaseAndCurrencyCodeIgnoreCaseForUpdate(gateway.toString(), currencyCode)
-                .orElseGet(() -> {
-                    AccountsModel a = new AccountsModel();
-                    a.setCurrencyCode(currencyCode);
-                    a.setLabel(gateway.toString());
-                    return accounts.save(a);
-                }).getId();
-    }
-
-
 }

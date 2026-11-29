@@ -1,178 +1,119 @@
 package com.zentrapay.backend.service.zgrow;
 
-import com.zentrapay.backend.dto.wallet.SourceDTO;
+import com.zentrapay.backend.dto.accounts.SourceDTO;
+import com.zentrapay.backend.dto.zgrow.*;
 import com.zentrapay.backend.entity.*;
+import com.zentrapay.backend.exception.ResourceNotFoundException;
 import com.zentrapay.backend.repository.*;
 import com.zentrapay.backend.service.common.Datatypes;
-import com.zentrapay.backend.exception.ResourceNotFoundException;
-import com.zentrapay.backend.service.user.UsersService;
-import com.zentrapay.backend.dto.zgrow.*;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 /**
- * ZGrow — gamification content and savings challenges: rewards, tutorials,
- * the challenge catalog, and a user's own enrollments. Backed by the
- * rewards/tutorials tables plus the challenges, user_challenges,
- * challenges_targets and challenges_progress tables.
+ * ZGrow: rewards, tutorials, savings challenges and the user's own enrolments.
+ * <p>
+ * Challenge progress is what the user reports; it moves no money and does not count as savings.
+ * The savings figures come from the savings goals, where money really moves.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ZGrowServices {
-    private static final Logger log = LoggerFactory.getLogger(ZGrowServices.class);
 
     private final RewardsRepository rewardsRepository;
     private final TutorialsRepository tutorialsRepository;
     private final ChallengesRepository challengesRepository;
     private final UserChallengesRepository userChallengesRepository;
-    private final ChallengesTargetRepository challengesTargetRepository;
-    private final ChallengesProgressRepository challengesProgressRepository;
     private final DeclinedChallengesRepository declinedChallengesRepository;
     private final UserGamificationSettingsRepository gamificationSettingsRepository;
-    private final UserSavingsRepository userSavingsRepository;
-    private final SourceRepository sourceRepository;
+    private final SavingsGoalRepository savingsGoalRepository;
 
     @Transactional(readOnly = true)
     public List<RewardsDTO> listRewards() {
-        log.info("======== RESOLVING THE REWARDS =========");
-        // Inactive rewards are supplier-side records only — the client
-        // catalog keeps active rows so it can never render a stale offer.
+        // Inactive rewards are never offered to the user
         return rewardsRepository.findAll().stream()
                 .filter(r -> Boolean.TRUE.equals(r.getIsActive()))
-                .map(
-                        r -> new RewardsDTO(
-                                r.getRewardId(),
-                                r.getRewardType(),
-                                r.getTitle(),
-                                r.getDescription(),
-                                r.getWorth(),
-                                r.getCurrencyCode(),
-                                r.getIsActive(),
-                                r.getCreatedAt(),
-                                r.getUpdatedAt()
-                        )
-                ).toList();
+                .map(r -> new RewardsDTO(
+                        r.getId(),
+                        r.getRewardType(),
+                        r.getTitle(),
+                        r.getDescription(),
+                        r.getWorth(),
+                        r.getCurrencyCode(),
+                        r.getIsActive(),
+                        r.getCreatedAt(),
+                        r.getUpdatedAt()))
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<TutorialsDTO> listTutorials() {
-        log.info("======== RESOLVING THE TUTORIALS =========");
-
-        return tutorialsRepository.findAll().stream().map(
-                r -> new TutorialsDTO(
-                        r.getId(),
-                        r.getTitle(),
-                        r.getType(),
-                        r.getDescription(),
-                        r.getVideoUrl(),
-                        r.getThumbnailUrl(),
-                        r.getDurationSeconds(),
-                        r.getIsActive(),
-                        r.getCreatedAt(),
-                        r.getUpdatedAt()
-                )
-        ).toList();
-    }
-
-    // ========================================================================
-    // CHALLENGES — CATALOG
-    // ========================================================================
-
-    /**
-     * All challenges currently open for enrollment, with their target tiers
-     * attached. Targets come from the target repository (ordered by tier)
-     * rather than the LAZY {@code targets} collection, so this is safe to call
-     * outside a transaction.
-     */
-    @Transactional(readOnly = true)
-    public List<ChallengesResponseDTO> listActiveChallenges() {
-        log.info("======== RESOLVING THE ACTIVE CHALLENGES =========");
-
-        return challengesRepository.findByIsActiveTrue().stream()
-                .map(this::toChallengeWithTargets)
+        return tutorialsRepository.findAll().stream()
+                .map(t -> new TutorialsDTO(
+                        t.getId(),
+                        t.getTitle(),
+                        t.getType(),
+                        t.getDescription(),
+                        t.getVideoUrl(),
+                        t.getThumbnailUrl(),
+                        t.getDurationSeconds(),
+                        t.getIsActive(),
+                        t.getCreatedAt(),
+                        t.getUpdatedAt()))
                 .toList();
     }
 
-    /**
-     * Active challenges filtered to one category, for the ZGrow category tabs.
-     */
+    // ------------------------------------------------------------ challenge catalogue
+
+    @Transactional(readOnly = true)
+    public List<ChallengesResponseDTO> listActiveChallenges() {
+        return challengesRepository.findByActiveTrue().stream()
+                .map(ChallengeMapper::toChallengeResponseDTO)
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<ChallengesResponseDTO> listActiveChallengesByCategory(Datatypes.ChallengeCategory category) {
-        return challengesRepository.findByIsActiveTrueAndCategory(category).stream()
-                .map(this::toChallengeWithTargets)
+        return challengesRepository.findByActiveTrueAndCategory(category).stream()
+                .map(ChallengeMapper::toChallengeResponseDTO)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public ChallengesResponseDTO getChallenge(UUID challengeId) {
-        log.info("======== RESOLVING THE CHALLENGES =========");
-
-        ChallengesModel challenge = challengesRepository.findById(challengeId)
-                .orElseThrow(() -> new ResourceNotFoundException("Challenge not found"));
-        return toChallengeWithTargets(challenge);
+        return ChallengeMapper.toChallengeResponseDTO(requireChallenge(challengeId));
     }
 
-    /**
-     * Challenge ids this user has declined — used to filter the catalog.
-     */
     @Transactional(readOnly = true)
     public List<UUID> listDeclinedChallengeIds(UUID userId) {
-        log.info("======== RESOLVING THE DECLINED CHALLENGES =========");
-
         return declinedChallengesRepository.findByUserId(userId).stream()
                 .map(DeclinedChallengesModel::getChallengeId)
                 .toList();
     }
 
-    // ========================================================================
-    // CHALLENGES — USER ENROLLMENT
-    // ========================================================================
+    // ------------------------------------------------------------ enrolment
 
     /**
-     * Enroll the user in a challenge. The target amount is snapshotted from the
-     * lowest tier at join time and {@code endsAt} is derived from the
-     * challenge's {@code durationDays}, matching the columns the
-     * {@code user_challenges} table defines.
+     * Enrols the user. {@code targetAmount} is the user's own target and may be left out, in which case the
+     * challenge is open-ended and runs for its duration.
      */
     @Transactional
-    public UserChallengesResponseDTO enroll(UUID userId, UUID challengeId) {
-        // Enrols the user in a challenge unless they already joined or declined it
-        log.info("User {} is enrolling in challenge {}", userId, challengeId);
-        log.info("======== ENROLLING USER TO THE CHALLENGE =========");
-
-        ChallengesModel challenge = challengesRepository.findById(challengeId)
-                .orElseThrow(() -> new ResourceNotFoundException("Challenge not found"));
-
-        if (!Boolean.TRUE.equals(challenge.getIsActive())) {
+    public UserChallengesResponseDTO enroll(UUID userId, UUID challengeId, BigDecimal targetAmount) {
+        ChallengesModel challenge = requireChallenge(challengeId);
+        if (!Boolean.TRUE.equals(challenge.getActive())) {
             throw new IllegalStateException("This challenge is no longer active");
         }
-
-        // user_challenges has a UNIQUE (user_id, challenge_id) constraint, so a
-        // second insert would fail at the DB level — reject it up front instead.
-        userChallengesRepository.findByUserIdAndChallengeId(userId, challengeId)
-                .ifPresent(existing -> {
-                    throw new IllegalStateException("You have already joined this challenge");
-                });
-
-        List<ChallengesTargetModel> targets =
-                challengesTargetRepository.findByChallengeIdOrderByTierLevelAsc(challengeId);
-        if (targets.isEmpty()) {
-            throw new IllegalStateException("This challenge has no targets configured");
+        // One enrolment per user and challenge (unique constraint)
+        if (userChallengesRepository.findByUserIdAndChallengeId(userId, challengeId).isPresent()) {
+            throw new IllegalStateException("You have already joined this challenge");
         }
-        BigDecimal targetAmount = targets.stream()
-                .map(ChallengesTargetModel::getTargetAmount)
-                .min(Comparator.naturalOrder())
-                .orElseThrow(() -> new ResourceNotFoundException("Challenge has no target amount"));
 
         LocalDateTime now = LocalDateTime.now();
         UserChallengesModel enrollment = UserChallengesModel.builder()
@@ -180,96 +121,34 @@ public class ZGrowServices {
                 .challenge(challenge)
                 .status(Datatypes.ChallengeStatus.IN_PROGRESS)
                 .currentAmount(BigDecimal.ZERO)
-                .targetAmount(targetAmount)
+                .targetAmount(targetAmount == null ? BigDecimal.ZERO : targetAmount)
                 .startedAt(now)
                 .endsAt(now.plusDays(challenge.getDurationDays()))
                 .build();
-
         UserChallengesModel saved = userChallengesRepository.save(enrollment);
 
-        // Rejoining after a previous decline re-opens the challenge for this user.
+        // Joining after an earlier decline re-opens the challenge
         declinedChallengesRepository.findByUserIdAndChallengeId(userId, challengeId)
                 .ifPresent(declinedChallengesRepository::delete);
 
-        return toUserChallengeWithLogs(saved);
+        return ChallengeMapper.toUserChallengeResponseDTO(saved);
     }
 
-    /**
-     * Every challenge the user has enrolled in.
-     */
     @Transactional(readOnly = true)
     public List<UserChallengesResponseDTO> listMyChallenges(UUID userId) {
         return userChallengesRepository.findByUserId(userId).stream()
-                .map(this::toUserChallengeWithLogs)
+                .map(ChallengeMapper::toUserChallengeResponseDTO)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public UserChallengesResponseDTO getMyChallenge(UUID userId, UUID userChallengeId) {
-        return toUserChallengeWithLogs(requireOwnedEnrollment(userId, userChallengeId));
+        return ChallengeMapper.toUserChallengeResponseDTO(requireOwnedEnrollment(userId, userChallengeId));
     }
 
-    /**
-     * Persisted ZGrow toggle for one user. No row yet means the customer has
-     * never opened the toggle — the client treats that as switched off.
-     */
-    @Transactional(readOnly = true)
-    public GamificationSettingsDTO getGamificationSettings(UUID userId) {
-        boolean enabled = gamificationSettingsRepository.findById(userId)
-                .map(UserGamificationSettingsModel::isChallengesEnabled)
-                .orElse(false);
-        return new GamificationSettingsDTO(enabled);
-    }
-
-    /**
-     * Records a toggle change (the gamified switch on ZGrow). Creates the
-     * settings row on first use and echoes the stored state — the client
-     * renders exactly what comes back.
-     */
     @Transactional
-    public GamificationSettingsDTO updateGamificationSettings(UUID userId, Boolean challengesEnabled) {
-        UserGamificationSettingsModel settings = gamificationSettingsRepository
-                .findById(userId)
-                .orElseGet(() -> UserGamificationSettingsModel.builder()
-                        .userId(userId)
-                        .challengesEnabled(false)
-                        .build());
-        settings.setChallengesEnabled(Boolean.TRUE.equals(challengesEnabled));
-        UserGamificationSettingsModel saved = gamificationSettingsRepository.save(settings);
-        return new GamificationSettingsDTO(saved.isChallengesEnabled());
-    }
-
-    /**
-     * Per-currency savings buckets. The ZGrow hero card's overall-savings
-     * figure is the {@code totalAmount} of the bucket in the user's wallet
-     * currency — computed here so the client never sums money itself.
-     */
-    @Transactional(readOnly = true)
-    public List<SavingsSummaryDTO> getSavingsSummary(UUID userId) {
-        return userSavingsRepository.sumTotalsByCurrency(userId).stream()
-                .map(p -> new SavingsSummaryDTO(
-                        p.getCurrencyCode(),
-                        p.getTotal() == null ? java.math.BigDecimal.ZERO : p.getTotal(),
-                        p.getEntryCount() == null ? 0L : p.getEntryCount(),
-                        p.getLastSavedAt()))
-                .toList();
-    }
-
-    /**
-     * Record a contribution against an enrollment. The running total is
-     * recomputed as currentAmount + contribution, written to the progress
-     * ledger, and the enrollment flips to COMPLETED once the target is reached.
-     * <p>
-     * Every contribution is also mirrored into the user's savings ledger
-     * (source CHALLENGE) so the "Overall Savings" hero reflects real
-     * challenge progress. {@code countryCode} is the caller's JWT country —
-     * used to stamp the contribution with the right corridor currency.
-     */
-    @Transactional
-    public UserChallengesResponseDTO logProgress(UUID userId, String countryCode, UUID userChallengeId,
-                                                 BigDecimal amount, UUID transactionReference, String notes) {
+    public UserChallengesResponseDTO logProgress(UUID userId, UUID userChallengeId, BigDecimal amount) {
         UserChallengesModel enrollment = requireOwnedEnrollment(userId, userChallengeId);
-
         if (enrollment.getStatus() != Datatypes.ChallengeStatus.IN_PROGRESS) {
             throw new IllegalStateException("This challenge is no longer in progress");
         }
@@ -277,136 +156,91 @@ public class ZGrowServices {
             throw new IllegalStateException("This challenge has already ended");
         }
 
-        BigDecimal current = enrollment.getCurrentAmount() == null
-                ? BigDecimal.ZERO : enrollment.getCurrentAmount();
-        BigDecimal newTotal = current.add(amount);
-
-        ChallengesProgressModel entry = ChallengesProgressModel.builder()
-                .userChallenge(enrollment)
-                .amountContributed(amount)
-                .newTotalAmount(newTotal)
-                .transactionReference(transactionReference)
-                .notes(notes)
-                .build();
-        challengesProgressRepository.save(entry);
-
-        // Mirror into savings: money the user has demonstrably put aside.
-        String title = enrollment.getChallenge() != null
-                ? enrollment.getChallenge().getTitle() : "challenge";
-        userSavingsRepository.save(UserSavingsModel.builder()
-                .userId(userId)
-                .currencyCode(currencyForCountry(countryCode))
-                .amount(amount)
-                .source(Datatypes.SavingsSource.CHALLENGE)
-                .referenceId(enrollment.getId())
-                .note("Challenge progress: " + title)
-                .build());
-
-        enrollment.setCurrentAmount(newTotal);
-        if (newTotal.compareTo(enrollment.getTargetAmount()) >= 0) {
+        BigDecimal current = enrollment.getCurrentAmount() == null ? BigDecimal.ZERO : enrollment.getCurrentAmount();
+        BigDecimal total = current.add(amount);
+        enrollment.setCurrentAmount(total);
+        if (enrollment.getTargetAmount().signum() > 0 && total.compareTo(enrollment.getTargetAmount()) >= 0) {
             enrollment.setStatus(Datatypes.ChallengeStatus.COMPLETED);
             enrollment.setCompletedAt(LocalDateTime.now());
         }
-
-        return toUserChallengeWithLogs(userChallengesRepository.save(enrollment));
+        return ChallengeMapper.toUserChallengeResponseDTO(userChallengesRepository.save(enrollment));
     }
 
-    /**
-     * Corridor currency for a JWT country code. The seeded corridors are
-     * covered explicitly; anything unknown lands on GHS rather than dropping
-     * the savings row.
-     */
-    private static String currencyForCountry(String countryCode) {
-        if (countryCode == null || countryCode.isBlank()) return "GHS";
-        return COUNTRY_CURRENCIES.getOrDefault(countryCode.trim().toUpperCase(), "GHS");
-    }
-
-    private static final Map<String, String> COUNTRY_CURRENCIES = Map.of(
-            "GH", "GHS",
-            "NG", "NGN",
-            "KE", "KES",
-            "ZA", "ZAR",
-            "US", "USD",
-            "GB", "GBP");
-
-    /**
-     * Decline a challenge: drop any enrollment and record the opt-out, so the
-     * challenge stops being offered to this user but can be rejoined later.
-     */
+    // Drops any enrolment and records the opt-out; the challenge can be joined again later
     @Transactional
     public void decline(UUID userId, UUID challengeId) {
-        if (!challengesRepository.existsById(challengeId)) {
-            throw new ResourceNotFoundException("Challenge not found");
-        }
-
+        requireChallenge(challengeId);
         userChallengesRepository.findByUserIdAndChallengeId(userId, challengeId)
                 .ifPresent(userChallengesRepository::delete);
-
-        declinedChallengesRepository.findByUserIdAndChallengeId(userId, challengeId)
-                .orElseGet(() -> {
-                    DeclinedChallengesModel declined = new DeclinedChallengesModel();
-                    declined.setUserId(userId);
-                    declined.setChallengeId(challengeId);
-                    return declinedChallengesRepository.save(declined);
-                });
-    }
-
-    // ========================================================================
-    // INTERNAL HELPERS
-    // ========================================================================
-
-    /**
-     * Loads an enrollment and asserts it belongs to {@code userId}, so one user
-     * can never read or mutate another user's challenge progress.
-     */
-    private UserChallengesModel requireOwnedEnrollment(UUID userId, UUID userChallengeId) {
-        UserChallengesModel enrollment = userChallengesRepository.findById(userChallengeId)
-                .orElseThrow(() -> new ResourceNotFoundException("Challenge enrollment not found"));
-        if (!enrollment.getUserId().equals(userId)) {
-            throw new ResourceNotFoundException("Challenge enrollment not found");
+        if (declinedChallengesRepository.findByUserIdAndChallengeId(userId, challengeId).isEmpty()) {
+            DeclinedChallengesModel declined = new DeclinedChallengesModel();
+            declined.setUserId(userId);
+            declined.setChallengeId(challengeId);
+            declinedChallengesRepository.save(declined);
         }
-        return enrollment;
     }
 
-    /**
-     * Builds the response DTO with targets fetched explicitly. The entity's
-     * {@code targets} collection is LAZY, so touching it here would throw a
-     * LazyInitializationException outside a transaction.
-     */
-    private ChallengesResponseDTO toChallengeWithTargets(ChallengesModel challenge) {
-        List<ChallengesTargetResponseDTO> targets =
-                challengesTargetRepository.findByChallengeIdOrderByTierLevelAsc(challenge.getId()).stream()
-                        .map(ChallengeMapper::toTargetResponseDTO)
-                        .toList();
-        return ChallengeMapper.toChallengeResponseDTO(challenge, targets);
+    // ------------------------------------------------------------ settings, savings, sources
+
+    // No row yet means the user has never switched challenges on
+    @Transactional(readOnly = true)
+    public GamificationSettingsDTO getGamificationSettings(UUID userId) {
+        return new GamificationSettingsDTO(gamificationSettingsRepository.findByUserId(userId)
+                .map(UserGamificationSettingsModel::isChallengesEnabled)
+                .orElse(false));
     }
 
-    /**
-     * Same reasoning as {@link #toChallengeWithTargets} — the ledger is loaded
-     * from the progress repository instead of the LAZY {@code progressLogs}.
-     */
-    private UserChallengesResponseDTO toUserChallengeWithLogs(UserChallengesModel enrollment) {
-        List<ChallengesProgressResponseDTO> logs =
-                challengesProgressRepository
-                        .findByUserChallengeIdOrderByCreatedAtDesc(enrollment.getId()).stream()
-                        .map(ChallengeMapper::toProgressResponseDTO)
-                        .toList();
-        return ChallengeMapper.toUserChallengeResponseDTO(enrollment, logs);
+    @Transactional
+    public GamificationSettingsDTO updateGamificationSettings(UUID userId, Boolean challengesEnabled) {
+        UserGamificationSettingsModel settings = gamificationSettingsRepository.findByUserId(userId)
+                .orElseGet(() -> UserGamificationSettingsModel.builder().userId(userId).build());
+        settings.setChallengesEnabled(Boolean.TRUE.equals(challengesEnabled));
+        return new GamificationSettingsDTO(gamificationSettingsRepository.save(settings).isChallengesEnabled());
     }
 
-    /**
-     * Getting all the funding sources
-     *
-     * @return
-     */
+    // What the savings goals currently hold, per currency, so the app never adds up money itself
+    @Transactional(readOnly = true)
+    public List<SavingsSummaryDTO> getSavingsSummary(UUID userId) {
+        Map<String, List<SavingsGoalModel>> byCurrency = new TreeMap<>();
+        savingsGoalRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .filter(g -> g.getSavedAmount().signum() > 0)
+                .forEach(g -> byCurrency.computeIfAbsent(g.getCurrencyCode(), key -> new ArrayList<>()).add(g));
 
+        return byCurrency.entrySet().stream()
+                .map(e -> new SavingsSummaryDTO(
+                        e.getKey(),
+                        e.getValue().stream().map(SavingsGoalModel::getSavedAmount).reduce(BigDecimal.ZERO, BigDecimal::add),
+                        (long) e.getValue().size(),
+                        e.getValue().stream().map(SavingsGoalModel::getUpdatedAt).filter(Objects::nonNull)
+                                .max(Comparator.naturalOrder()).orElse(null)))
+                .toList();
+    }
+
+    // The ways money can come into an account
     public List<SourceDTO> getSources() {
-        List<SourceModel> sources = sourceRepository.findAllActive(true);
-        return sources.stream().map(s -> new SourceDTO(
-                s.getSourceId(),
-                s.getName(),
-                s.getMethod()
-        )).toList();
+        return Arrays.stream(Datatypes.PaymentMethod.values())
+                .map(m -> new SourceDTO(
+                        UUID.nameUUIDFromBytes(m.name().getBytes(StandardCharsets.UTF_8)),
+                        switch (m) {
+                            case BANK_TRANSFER -> "Bank transfer";
+                            case MOBILE_MONEY_TRANSFER -> "Mobile money";
+                            case CARD_TRANSFER -> "Card";
+                        },
+                        m))
+                .toList();
     }
 
+    // ------------------------------------------------------------ helpers
+
+    private ChallengesModel requireChallenge(UUID challengeId) {
+        return challengesRepository.findById(challengeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Challenge not found"));
+    }
+
+    // Same answer for "no such enrolment" and "someone else's enrolment"
+    private UserChallengesModel requireOwnedEnrollment(UUID userId, UUID userChallengeId) {
+        return userChallengesRepository.findById(userChallengeId)
+                .filter(e -> e.getUserId().equals(userId))
+                .orElseThrow(() -> new ResourceNotFoundException("Challenge enrollment not found"));
+    }
 }

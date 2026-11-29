@@ -3,7 +3,6 @@ package com.zentrapay.backend.service.card;
 import com.zentrapay.backend.dto.gateway.GatewayCardToken;
 import com.zentrapay.backend.dto.gateway.GatewayChargeStatus;
 import com.zentrapay.backend.dto.payment.SavedCardDTOs.SavedCardDTO;
-import com.zentrapay.backend.entity.GatewayModel;
 import com.zentrapay.backend.entity.UserCardModel;
 import com.zentrapay.backend.entity.TransactionModel;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
@@ -11,9 +10,8 @@ import com.zentrapay.backend.repository.UserCardsRepository;
 import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.service.common.Utils;
 import com.zentrapay.backend.service.gateway.FlutterwaveServices;
-import com.zentrapay.backend.service.gateway.GatewayServices;
 import com.zentrapay.backend.service.gateway.PaystackServices;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +20,7 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -42,7 +41,6 @@ import java.util.UUID;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class CardVaultService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -52,10 +50,23 @@ public class CardVaultService {
     private static final int MAX_CARDS = 10;
 
     private final UserCardsRepository userCardsRepository;
-    private final GatewayServices gatewayServices;
     private final PaystackServices paystackServices;
     private final FlutterwaveServices flutterwaveServices;
     private final SecretKeySpec key;
+
+    public CardVaultService(UserCardsRepository userCardsRepository, PaystackServices paystackServices,
+                            FlutterwaveServices flutterwaveServices, @Value("${app.jwt.secret}") String secret) {
+        this.userCardsRepository = userCardsRepository;
+        this.paystackServices = paystackServices;
+        this.flutterwaveServices = flutterwaveServices;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(("zentrapay-saved-card|" + secret).getBytes(StandardCharsets.UTF_8));
+            this.key = new SecretKeySpec(digest, "AES");
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not initialise the card vault", e);
+        }
+    }
 
     // ------------------------------------------------------------------
     // Reading / managing
@@ -63,7 +74,7 @@ public class CardVaultService {
 
     @Transactional(readOnly = true)
     public List<SavedCardDTO> myCards(UUID userId) {
-        return userCardsRepository.findByUserIdAndStatusOrderByIsDefaultDescCreatedAtDesc(userId, "ACTIVE").stream()
+        return userCardsRepository.findByUserIdAndStatusOrderByIsDefaultDescIssuedAtDesc(userId, Datatypes.CardStatus.ACTIVE).stream()
                 .map(CardVaultService::toDto)
                 .toList();
     }
@@ -81,7 +92,7 @@ public class CardVaultService {
     @Transactional
     public SavedCardDTO makeDefault(UUID userId, UUID cardId) {
         UserCardModel card = activeCard(userId, cardId);
-        for (UserCardModel other : userCardsRepository.findByUserIdAndStatusOrderByIsDefaultDescCreatedAtDesc(userId, "ACTIVE")) {
+        for (UserCardModel other : userCardsRepository.findByUserIdAndStatusOrderByIsDefaultDescIssuedAtDesc(userId, Datatypes.CardStatus.ACTIVE)) {
             boolean shouldBeDefault = other.getId().equals(card.getId());
             if (Boolean.TRUE.equals(other.getIsDefault()) != shouldBeDefault) {
                 other.setIsDefault(shouldBeDefault);
@@ -103,7 +114,7 @@ public class CardVaultService {
         card.setTokenEncrypted("");
         userCardsRepository.save(card);
         if (wasDefault) {
-            userCardsRepository.findByUserIdAndStatusOrderByIsDefaultDescCreatedAtDesc(userId, "ACTIVE").stream()
+            userCardsRepository.findByUserIdAndStatusOrderByIsDefaultDescIssuedAtDesc(userId, Datatypes.CardStatus.ACTIVE).stream()
                     .findFirst()
                     .ifPresent(next -> {
                         next.setIsDefault(true);
@@ -132,16 +143,14 @@ public class CardVaultService {
     public void captureAfterTopup(TransactionModel txn) {
         try {
             if (txn == null || txn.getMetadata() == null || !txn.getMetadata().path("saveCard").asBoolean(false)
-                    || txn.getReceiverId() == null || txn.getGatewayId() == null) {
+                    || txn.getReceiverId() == null || txn.getGateway() == null) {
                 return;
             }
-            GatewayModel gateway = gatewayServices.gatewayById(txn.getGatewayId());
-            String reference = txn.getExternalReferenceId() != null ? txn.getExternalReferenceId()
-                    : Utils.getRandomId("zp_");
-            GatewayChargeStatus charge = switch (gatewayServices.nameOf(gateway)) {
+            String reference = com.zentrapay.backend.service.payment.LedgerOperations.gatewayReference(txn);
+            GatewayChargeStatus charge = switch (txn.getGateway()) {
                 case PAYSTACK -> paystackServices.chargeStatus(reference);
                 case FLUTTERWAVE -> flutterwaveServices.chargeStatus(reference);
-                default -> null;
+                case ONAFRIQ -> null;
             };
             GatewayCardToken card = charge == null ? null : charge.card();
             if (card == null) {
@@ -152,7 +161,7 @@ public class CardVaultService {
                 log.info("Card vault: the gateway marked the card used for {} as not reusable", reference);
                 return;
             }
-            save(txn.getReceiverId(), card);
+            save(txn.getReceiverId(), card, txn.getDestinationCurrencyCode());
         } catch (RuntimeException e) {
             log.warn("Card vault: could not save the card for transaction {}: {}",
                     txn.getId(), e.getMessage());
@@ -160,27 +169,29 @@ public class CardVaultService {
     }
 
     @Transactional
-    public UserCardModel save(UUID userId, GatewayCardToken card) {
-        UserCardModel row = userCardsRepository.findByUserIdAndGatewayAndSignature(userId, card.gateway(), card.signature())
+    public UserCardModel save(UUID userId, GatewayCardToken card, String currencyCode) {
+        UserCardModel row = userCardsRepository.findByUserIdAndProviderAndSignature(userId, card.gateway(), card.signature())
                 .orElse(null);
         if (row == null) {
-            if (userCardsRepository.countByUserIdAndStatus(userId, "ACTIVE") >= MAX_CARDS) {
+            if (userCardsRepository.countByUserIdAndStatus(userId, Datatypes.CardStatus.ACTIVE) >= MAX_CARDS) {
                 log.info("Card vault: user {} already keeps {} cards - not saving another", userId, MAX_CARDS);
                 return null;
             }
             row = new UserCardModel();
             row.setUserId(userId);
             row.setProvider(card.gateway());
+            row.setCurrencyCode(currencyCode);
             row.setSignature(card.signature());
         }
-        boolean first = userCardsRepository.countByUserIdAndStatus(userId, "ACTIVE") == 0;
+        boolean first = userCardsRepository.countByUserIdAndStatus(userId, Datatypes.CardStatus.ACTIVE) == 0;
         row.setTokenEncrypted(encrypt(card.token()));
         row.setLast4(card.last4());
         row.setBrand(card.brand());
-        row.setType(Datatypes.CardType.valueOf(card.cardType()));
+        row.setType(typeOf(card.cardType()));
         row.setExpMonth(card.expMonth());
         row.setExpYear(card.expYear());
         row.setBilling_country(card.countryCode());
+        row.setName(label(row));
         if (!Datatypes.CardStatus.ACTIVE.equals(row.getStatus()) || row.getId() == null) {
             row.setStatus(Datatypes.CardStatus.ACTIVE);
         }
@@ -196,9 +207,16 @@ public class CardVaultService {
     // Using
     // ------------------------------------------------------------------
 
-    /**
-     * The gateway token of a card - only for the code that charges it.
-     */
+    // Gateways describe card types freely, e.g. "visa debit"
+    private static Datatypes.CardType typeOf(String description) {
+        String text = description == null ? "" : description.toLowerCase();
+        if (text.contains("credit")) {
+            return Datatypes.CardType.CREDIT;
+        }
+        return text.contains("prepaid") ? Datatypes.CardType.PREPAID : Datatypes.CardType.DEBIT;
+    }
+
+    // The gateway token of a card - only for the code that charges it
     public String tokenOf(UserCardModel card) {
         return decrypt(card.getTokenEncrypted());
     }

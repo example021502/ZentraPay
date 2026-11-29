@@ -1,8 +1,4 @@
-package com.zentrapay.backend.dto.wallet;
-
-import com.zentrapay.backend.service.common.Datatypes;
-
-import java.util.UUID;
+package com.zentrapay.backend.dto.accounts;
 
 /**
  * A supported currency entry — maps to the frontend {@code SupportedCurrencies}
@@ -14,9 +10,8 @@ import java.util.UUID;
  * (a shared currency like XOF maps to several countries; the frontend only uses
  * it to pick a flag icon).
  */
-public record SourceDTO(
-        UUID sourceId,
-        String name,
-        Datatypes.PaymentMethod method
+public record SupportedCurrencies(
+        String currencyCode,
+        String currencyName
 ) {
 }

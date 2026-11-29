@@ -40,7 +40,8 @@ public class KYCDocumentModel {
     private UUID verificationId;
 
     // Type of KYC document uploaded (e.g., NATIONAL_ID, PASSPORT, DRIVERS_LICENSE, SELFIE).
-    @Column(name = "document_type", nullable = false, length = 40)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "document_type", length = 40)
     private Datatypes.KYCDocumentType documentType;
 
     // Optional document/ID number or reference associated with the upload.
@@ -52,15 +53,16 @@ public class KYCDocumentModel {
     private String documentIssuingCountry;
 
     // Expiration date of the identity document, if applicable.
-    @Column(name = "documentExpirationDate")
+    @Column(name = "document_expiration_date")
     private LocalDate documentExpirationDate;
 
     // Overall KYC verification status for the profile (e.g., pending, verified, rejected).
+    @Enumerated(EnumType.STRING)
     @Column(name = "kyc_status", nullable = false, length = 20)
     private Datatypes.KYCDocumentVerificationStatus kycStatus = Datatypes.KYCDocumentVerificationStatus.PENDING;
 
     // URL to the uploaded front side of the identity document.
-    @Column(name = "front_image_url", nullable = false, length = 512)
+    @Column(name = "front_image_url", length = 512)
     private String frontImageUrl;
 
     // URL to the uploaded back side of the identity document (when applicable).
@@ -72,6 +74,7 @@ public class KYCDocumentModel {
     private String selfieImageUrl;
 
     // Verification state of this uploaded KYC document (e.g., PENDING, VERIFIED, REJECTED).
+    @Enumerated(EnumType.STRING)
     @Column(name = "verification_status", nullable = false, length = 30)
     private Datatypes.KYCDocumentVerificationStatus verificationStatus = Datatypes.KYCDocumentVerificationStatus.PENDING;
 

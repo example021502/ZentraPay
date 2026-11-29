@@ -1,44 +1,54 @@
 package com.zentrapay.backend.service.qr;
 
-import com.zentrapay.backend.entity.UserModel;
-import com.zentrapay.backend.repository.UserRepository;
-import com.zentrapay.backend.exception.ResourceNotFoundException;
 import com.zentrapay.backend.dto.qr.qrCodeInformationResponseDTO;
+import com.zentrapay.backend.entity.AccountsModel;
+import com.zentrapay.backend.entity.UserModel;
+import com.zentrapay.backend.exception.ResourceNotFoundException;
+import com.zentrapay.backend.repository.AccountsRepository;
+import com.zentrapay.backend.repository.UserRepository;
+import com.zentrapay.backend.service.DigitalAccounts.CurrenciesServices;
+import com.zentrapay.backend.service.region.CurrencyCatalog;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
+import java.util.List;
+import java.util.UUID;
 
-@Slf4j
+// The details the app puts into the user's own "pay me" QR code
 @Service
 @RequiredArgsConstructor
 public class qrService {
 
     private final UserRepository userRepository;
-    private final FiatWalletRepository fiatWalletRepository;
-    private final FiatAccountRepository fiatAccountRepository;
+    private final AccountsRepository accountsRepository;
+    private final CurrenciesServices currenciesServices;
 
-    //GETTING THE USER INFORMATION FOR THE QR CODE
+    @Transactional(readOnly = true)
     public qrCodeInformationResponseDTO getInfo(UUID userId) {
-        log.warn("========================= RESOLVING THE USER INFORMATION =======================");
-        UserModel user = userRepository.getUserByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found!"));
-        log.warn("========================= RESOLVING THE WALLET AND ACCOUNT INFORMATION =======================");
-        UUID walletId = fiatWalletRepository.getWalletIdByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Wallet not found!"));
-        FiatAccountModel account = fiatAccountRepository.getDefaultAccountByWalletId(walletId)
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found!"));
+        UserModel user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        List<AccountsModel> accounts = accountsRepository.findByUserIdOrderByCreatedAtAsc(userId);
+        if (accounts.isEmpty()) {
+            throw new ResourceNotFoundException("Account not found");
+        }
+        // National payments arrive in the home currency, so that account is the one to advertise
+        String local = currenciesServices.localCurrency(user.getCountryCode());
+        AccountsModel account = accounts.stream()
+                .filter(a -> local.equalsIgnoreCase(a.getCurrencyCode()))
+                .findFirst()
+                .orElse(accounts.get(0));
 
-        log.warn("========================= RESOLVING QR CODE INFORMATION RESPONSE =======================");
-        String userName = user.getFirstName() + " " + user.getLastName();
+        String accountName = account.getLabel() == null || account.getLabel().isBlank()
+                ? CurrencyCatalog.name(account.getCurrencyCode()) + " account"
+                : account.getLabel();
         return new qrCodeInformationResponseDTO(
                 user.getPhoneNumber(),
                 user.getEmail(),
                 account.getZentag(),
                 account.getCurrencyCode(),
-                account.getAccountName(),
-                userName
+                accountName,
+                user.getFirstName() + " " + user.getLastName()
         );
     }
 }

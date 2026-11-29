@@ -1,19 +1,14 @@
 package com.zentrapay.backend.dto.notifications;
 
-
-import com.zentrapay.backend.service.common.Datatypes;
-
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-/**
- * GET /api/notifications item shape.
- */
+// type is the lower-case wire value of Datatypes.NotificationTypes, e.g. "debit"
 public record NotificationDTO(
         UUID notificationId,
         String title,
         String message,
-        Datatypes.NotificationType type,
+        String type,
         String referenceId,
         boolean isRead,
         LocalDateTime createdAt

@@ -1,9 +1,8 @@
 package com.zentrapay.backend.repository;
 
-import com.zentrapay.backend.entity.*;
-import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.dto.search.UserSearchDTO;
-import com.zentrapay.backend.service.gateway.GatewayServices;
+import com.zentrapay.backend.entity.UserModel;
+import com.zentrapay.backend.service.common.Datatypes;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,116 +12,67 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface UserRepository extends JpaRepository<UserModel, UUID> {
-    //    get user country code for fetching supported currencies for user's country
-    boolean existsByEmailOrPhoneNumber(@Param("email") String email, @Param("phoneNumber") String phoneNumber);
 
-    //    check if user exist in the database by email or phone number for loging in
-    @Query("SELECT u FROM UserModel u WHERE u.email = :email OR u.phoneNumber = :phoneNumber")
-    Optional<UserModel> findByEmailOrPhoneNumber(@Param("email") String email, @Param("phoneNumber") String phoneNumber);
+    boolean existsByEmailIgnoreCase(String email);
 
-    //    checking if the email exist for account creation
-    boolean existsByEmail(String email);
-
-    //    checking if phone number exist for account creation
     boolean existsByPhoneNumber(String phoneNumber);
 
-    Optional<UserModel> getUserByUserIdOrFirstNameIgnoreCaseAndLastNameIgnoreCaseOrEmailIgnoreCaseOrPhoneNumberAndUserType(
-            @Param("userId") UUID userId,
-            @Param("firstName") String firstName,
-            @Param("lastName") String lastName,
-            @Param("email") String email,
-            @Param("phoneNumber") String phoneNumber,
-            @Param("userType") Datatypes.UserType userType
-    );
+    Optional<UserModel> findByEmailIgnoreCase(String email);
 
-    //  getting the user details ======
-    Optional<UserModel> getUserByUserId(@Param("userId") UUID userId);
+    Optional<UserModel> findByPhoneNumber(String phoneNumber);
 
-    @Query("SELECT u.id FROM UserModel u WHERE u.userType=:userType")
+    Optional<UserModel> findFirstByEmailIgnoreCaseOrPhoneNumber(String email, String phoneNumber);
+
+    @Query("SELECT u.id FROM UserModel u WHERE u.userType = :userType")
     List<UUID> getUserIdsByUserType(@Param("userType") Datatypes.UserType userType);
 
-    @Query("SELECT u.kycTier FROM UserModel u WHERE u.ud =:userId")
-    short getKycTier(UUID userId);
-
-    //  getting the users matched contacts
+    // Contact search: one row per user, shown with the tag of their default account
     @Query("""
-                SELECT new com.zentrapay.backend.dto.search.UserSearchDTO(
-                    u.userId,
-                    u.countryCode,
-                    u.firstName,
-                    u.lastName,
-                    u.phoneNumber,
-                    fa.zentag,
-                    u.userType
-                )
-                FROM FiatAccountModel fa
-                JOIN FiatWalletModel w ON fa.walletId = w.walletId
-                JOIN UserModel u ON w.userId = u.userId
-                WHERE (LOWER(u.firstName) LIKE LOWER(CONCAT('%', :query, '%'))
-                   OR LOWER(u.lastName) LIKE LOWER(CONCAT('%', :query, '%'))
-                   OR LOWER(fa.zentag) LIKE LOWER(CONCAT('%', :query, '%'))
-                   OR u.phoneNumber LIKE CONCAT('%', :query, '%'))
-                  AND LOWER(u.countryCode) = LOWER(:countryCode)
-                  AND u.userId != :userId
-                  AND u.status = com.zentrapay.backend.service.common.Datatypes.UserStatus.ACTIVE
+            SELECT new com.zentrapay.backend.dto.search.UserSearchDTO(
+                u.id, u.countryCode, u.firstName, u.lastName, u.phoneNumber, a.zentag, u.userType)
+            FROM UserModel u, AccountsModel a
+            WHERE a.userId = u.id AND a.isDefault = true
+              AND (LOWER(u.firstName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(u.lastName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(a.zentag) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR u.phoneNumber LIKE CONCAT('%', :query, '%'))
+              AND UPPER(u.countryCode) = UPPER(:countryCode)
+              AND u.id <> :userId
+              AND u.status = com.zentrapay.backend.service.common.Datatypes.UserStatus.ACTIVE
             """)
-    List<UserSearchDTO> searchByQueryAndCountryCode(
-            @Param("query") String query,
-            @Param("countryCode") String countryCode,
-            @Param("userId") UUID userId
-    );
+    List<UserSearchDTO> searchByQueryAndCountryCode(@Param("query") String query,
+                                                    @Param("countryCode") String countryCode,
+                                                    @Param("userId") UUID userId);
 
     @Query("""
             SELECT new com.zentrapay.backend.dto.search.UserSearchDTO(
-                    u.userId,
-                    u.countryCode,
-                    u.firstName,
-                    u.lastName,
-                    u.phoneNumber,
-                    fa.zentag,
-                    u.userType
-            ) FROM FiatAccountModel fa
-            JOIN FiatWalletModel w ON fa.walletId = w.walletId
-            JOIN UserModel u ON w.userId = u.userId
-            WHERE u.userId = :query
-            AND LOWER(u.countryCode) = :countryCode AND u.status = :status
+                u.id, u.countryCode, u.firstName, u.lastName, u.phoneNumber, a.zentag, u.userType)
+            FROM UserModel u, AccountsModel a
+            WHERE a.userId = u.id AND a.isDefault = true
+              AND u.id = :receiverId
+              AND UPPER(u.countryCode) = UPPER(:countryCode)
+              AND u.status = :status
             """)
-    Optional<UserSearchDTO> getContactByQueryAndCountryCode(
-            @Param("query") UUID query,
-            @Param("countryCode") String countryCode,
-            @Param("status") Datatypes.UserStatus status
-    );
+    Optional<UserSearchDTO> getContactByIdAndCountryCode(@Param("receiverId") UUID receiverId,
+                                                         @Param("countryCode") String countryCode,
+                                                         @Param("status") Datatypes.UserStatus status);
 
-    @Query("SELECT u FROM UserModel u WHERE u.phoneNumber = :phoneNumber")
-    Optional<UserModel> findByPhoneNumber(@Param("phoneNumber") String phoneNumber);
-
-    // ZRemit: users in OTHER countries that we support (cross-border recipients)
     @Query("""
-                SELECT new com.zentrapay.backend.dto.search.UserSearchDTO(
-                    u.userId,
-                    u.countryCode,
-                    u.firstName,
-                    u.lastName,
-                    u.phoneNumber,
-                    fa.zentag,
-                    u.userType
-                )
-                FROM FiatAccountModel fa
-                JOIN FiatWalletModel w ON fa.walletId = w.walletId
-                JOIN UserModel u ON w.userId = u.userId
-                WHERE (LOWER(u.firstName) LIKE LOWER(CONCAT('%', :query, '%'))
-                   OR LOWER(u.lastName) LIKE LOWER(CONCAT('%', :query, '%'))
-                   OR LOWER(fa.zentag) LIKE LOWER(CONCAT('%', :query, '%'))
-                   OR u.phoneNumber LIKE CONCAT('%', :query, '%'))
-                  AND LOWER(u.countryCode) <> LOWER(:countryCode)
-                  AND UPPER(u.countryCode) IN (:supportedCountries)
-                  AND u.userId != :userId
-                  AND u.status = com.zentrapay.backend.service.common.Datatypes.UserStatus.ACTIVE
+            SELECT new com.zentrapay.backend.dto.search.UserSearchDTO(
+                u.id, u.countryCode, u.firstName, u.lastName, u.phoneNumber, a.zentag, u.userType)
+            FROM UserModel u, AccountsModel a
+            WHERE a.userId = u.id AND a.isDefault = true
+              AND (LOWER(u.firstName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(u.lastName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(a.zentag) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR u.phoneNumber LIKE CONCAT('%', :query, '%'))
+              AND UPPER(u.countryCode) <> UPPER(:countryCode)
+              AND UPPER(u.countryCode) IN :supportedCountries
+              AND u.id <> :userId
+              AND u.status = com.zentrapay.backend.service.common.Datatypes.UserStatus.ACTIVE
             """)
-    List<UserSearchDTO> searchByQueryOutsideCountry(
-            @Param("query") String query,
-            @Param("countryCode") String countryCode,
-            @Param("supportedCountries") List<String> supportedCountries,
-            @Param("userId") UUID userId
-    );
+    List<UserSearchDTO> searchByQueryOutsideCountry(@Param("query") String query,
+                                                    @Param("countryCode") String countryCode,
+                                                    @Param("supportedCountries") List<String> supportedCountries,
+                                                    @Param("userId") UUID userId);
 }

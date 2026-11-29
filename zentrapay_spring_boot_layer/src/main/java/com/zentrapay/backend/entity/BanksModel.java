@@ -18,7 +18,7 @@ import java.util.UUID;
         uniqueConstraints = @UniqueConstraint(
                 // Prevents duplicate bank codes within the same gateway and currency scope.
                 name = "uk_banks_gateway_code_currency",
-                columnNames = {"gateway_id", "code", "currency_code"}
+                columnNames = {"gateway", "code", "currency_code"}
         )
 )
 public class BanksModel {
@@ -38,6 +38,7 @@ public class BanksModel {
     private String name;
 
     // Reference ID of the gateway (gateways.id) that provided this bank entry.
+    @Enumerated(EnumType.STRING)
     @Column(name = "gateway", nullable = false)
     private Datatypes.Gateway gateway;
 
@@ -74,6 +75,7 @@ public class BanksModel {
     private String type;
 
     // Controls whether this bank/channel is currently available for selection and payouts.
+    @Enumerated(EnumType.STRING)
     @Column(name = "active", nullable = false)
     private Datatypes.AccountStatus active = Datatypes.AccountStatus.ACTIVE;
 

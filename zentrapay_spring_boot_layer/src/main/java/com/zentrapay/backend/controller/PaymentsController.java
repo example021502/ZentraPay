@@ -1,5 +1,6 @@
 package com.zentrapay.backend.controller;
 
+import com.zentrapay.backend.service.payment.AccountFundingService;
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.payment.CheckoutResponseDTO;
 import com.zentrapay.backend.dto.gateway.GatewayCustomerDTO;
@@ -16,21 +17,21 @@ import com.zentrapay.backend.service.common.QRCodeService;
 import com.zentrapay.backend.service.payment.PaymentServices;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * Payments - money out of and into the wallet.
+ * National payments, account checks and top-up helpers.
  *
  * <pre>
- * POST /api/payments/initialize             send money (P2P wallet-to-wallet or to a bank account)
+ * POST /api/payments/initialize             send money within your country (user, bank account or mobile money)
  * POST /api/payments/verify-account         ask the providers who own a bank account / mobile-money wallet
- * GET  /api/payments/paystack/access-code   start a wallet top-up checkout
+ * GET  /api/payments/paystack/access-code   start a account top-up checkout
  * POST /api/payments/paystack/customer      get/create my customer on Paystack
  * POST /api/payments/flutterwave/customer   get/create my customer on Flutterwave
  * GET  /api/payments/{accountId}/QR code image for an account
@@ -43,7 +44,7 @@ import java.util.UUID;
 public class PaymentsController {
 
     private final PaymentServices paymentServices;
-    private final WalletFundingService walletFundingService;
+    private final AccountFundingService accountFundingService;
     private final QRCodeService qrCodeService;
     private final TransactionRetryService transactionRetryService;
 
@@ -91,41 +92,37 @@ public class PaymentsController {
     }
 
     /**
-     * Starts a wallet top-up and returns what the app needs to open the checkout.
+     * Starts a account top-up and returns what the app needs to open the checkout.
      */
     @GetMapping("/paystack/access-code")
     public ResponseEntity<ApiResponse<CheckoutResponseDTO>> accessCode(
             @CurrentUser AuthenticatedUser user,
             @RequestParam BigDecimal amount,
             @RequestParam String currencyCode) {
-        CheckoutResponseDTO checkout = walletFundingService.startCheckout(user.getUserId(), amount, currencyCode);
+        CheckoutResponseDTO checkout =
+                accountFundingService.startCheckout(user.getUserId(), amount, currencyCode, false);
         return ResponseEntity.ok(ApiResponse.success(checkout, "Checkout created"));
     }
 
     @PostMapping("/paystack/customer")
     public ResponseEntity<ApiResponse<GatewayCustomerDTO>> paystackCustomer(@CurrentUser AuthenticatedUser user) {
         return ResponseEntity.ok(ApiResponse.success(
-                walletFundingService.customerOn(user.getUserId(), Datatypes.PaymentGateway.PAYSTACK), "Paystack customer ready"));
+                accountFundingService.customerOn(user.getUserId(), Datatypes.Gateway.PAYSTACK), "Paystack customer ready"));
     }
 
     @PostMapping("/flutterwave/customer")
     public ResponseEntity<ApiResponse<GatewayCustomerDTO>> flutterwaveCustomer(@CurrentUser AuthenticatedUser user) {
         return ResponseEntity.ok(ApiResponse.success(
-                walletFundingService.customerOn(user.getUserId(), Datatypes.PaymentGateway.FLUTTERWAVE), "Flutterwave customer ready"));
+                accountFundingService.customerOn(user.getUserId(), Datatypes.Gateway.FLUTTERWAVE), "Flutterwave customer ready"));
     }
 
     /**
      * QR code (PNG) for an account.
      */
     @GetMapping(value = "/{accountId}/qr", produces = MediaType.IMAGE_PNG_VALUE)
-    public ResponseEntity<byte[]> getAccountQRCode(@PathVariable UUID accountId) {
-        try {
-            return ResponseEntity.ok(qrCodeService.generateQRCodeForAccount(accountId));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+    public ResponseEntity<byte[]> getAccountQRCode(@CurrentUser AuthenticatedUser user,
+                                                   @PathVariable UUID accountId) throws IOException {
+        return ResponseEntity.ok(qrCodeService.generateQRCodeForAccount(user.getUserId(), accountId));
     }
 
     // Message shown to the user: instant payments are done, bank payouts are still on their way

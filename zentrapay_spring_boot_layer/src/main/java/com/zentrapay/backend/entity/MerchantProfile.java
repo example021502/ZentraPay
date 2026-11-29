@@ -19,13 +19,13 @@ public class MerchantProfile {
     @Column(name = "name", nullable = false, length = 120)
     private String name;
 
-    @Column(name = "reg._no.", length = 60)
+    @Column(name = "reg_number", length = 60)
     private String regNumber;
 
     @Column(name = "tax_number", length = 60)
     private String taxNumber;
 
-    @Column(name = "categoryCode", length = 30)
+    @Column(name = "category_code", length = 30)
     private String categoryCode;
 
     @Column(name = "business_country_code", nullable = false, length = 2)

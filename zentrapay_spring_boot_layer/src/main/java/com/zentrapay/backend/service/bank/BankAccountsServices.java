@@ -54,7 +54,7 @@ public class BankAccountsServices {
             return new AccountsResponseDTO(List.of());
         }
         return new AccountsResponseDTO(
-                banksRepository.getAccountsByBanksIds(bankIds)
+                banksRepository.findAllById(bankIds)
                         .stream()
                         .map(BankAccountsServices::toAccountsDTO)
                         .toList()
@@ -118,7 +118,7 @@ public class BankAccountsServices {
                 ? null : request.institutionCountry().trim().toUpperCase();
 
         // 3. Best-effort match into the payout catalogue (informational; linking does not need it)
-        final Optional<BanksModel> catalogBank = banksRepository.findFirstByBankNameIgnoreCase(institutionName);
+        final Optional<BanksModel> catalogBank = banksRepository.findFirstByNameIgnoreCase(institutionName);
 
         // 4. The first linked bank becomes primary
         final boolean makePrimary = userBankRepository.findByUserId(userId).isEmpty();
@@ -142,11 +142,11 @@ public class BankAccountsServices {
                 : catalogBank.map(BanksModel::getCountryCode)
                 .orElseGet(() -> userRepository.findById(userId).map(UserModel::getCountryCode).orElse(null));
         row.setCountryCode(linkCountry);
-        // The currency decides which wallet this bank can fund: what the bank reports, else the catalogue
+        // The currency decides which account this bank belongs to: what the bank reports, else the catalogue
         // bank's currency, else the currency of the bank's country
         row.setCurrencyCode(firstNonBlank(account.currencyCode(),
                 catalogBank.map(BanksModel::getCurrencyCode).orElse(null),
-                linkCountry == null ? null : currenciesServices.getCurrency(linkCountry)));
+                currencyOf(linkCountry)));
         if (row.getCurrencyCode() != null) {
             row.setCurrencyCode(row.getCurrencyCode().toUpperCase());
         }
@@ -154,6 +154,17 @@ public class BankAccountsServices {
 
         final UserBankModel saved = userBankRepository.save(row);
         return toUserAccount(saved, catalogBank.orElse(null));
+    }
+
+    private String currencyOf(String countryCode) {
+        if (countryCode == null) {
+            return null;
+        }
+        try {
+            return currenciesServices.localCurrency(countryCode);
+        } catch (IllegalArgumentException unsupported) {
+            return null;
+        }
     }
 
     private boolean accountAlreadyLinked(String accountId) {

@@ -38,7 +38,7 @@ public class KycReviewController {
             @CurrentUser @NonNull AuthenticatedUser user,
             @RequestParam(required = false) Datatypes.KYCDocumentVerificationStatus status,
             @RequestParam(defaultValue = "25") int limit,
-            @RequestParam(defaultValue = "0") int offset) throws IllegalAccessException {
+            @RequestParam(defaultValue = "0") int offset) {
         return ResponseEntity.ok(ApiResponse.success(
                 kycDocumentsServices.getQueue(user.getUserType(), status, limit, offset), "Documents retrieved."));
     }
@@ -59,7 +59,8 @@ public class KycReviewController {
     public ResponseEntity<ApiResponse<String>> approve(
             @CurrentUser AuthenticatedUser officer, @PathVariable UUID userId,
             @RequestBody(required = false) ApproveKycDocumentsRequest body) {
-        kycDocumentsServices.approve(officer.getUserType(), officer.getUserId(), userId, body);
+        kycDocumentsServices.approve(officer.getUserType(), officer.getUserId(), userId,
+                body == null ? null : body.note());
         return ResponseEntity.ok(ApiResponse.success("User verified"));
     }
 

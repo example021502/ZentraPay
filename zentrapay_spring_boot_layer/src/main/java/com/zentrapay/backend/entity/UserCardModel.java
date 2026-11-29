@@ -43,16 +43,16 @@ public class UserCardModel {
     private UUID userId;
 
     // Linked account id
-    @Column(name = "account_id", nullable = false, updatable = false)
+    @Column(name = "account_id", updatable = false)
     private UUID accountId;
 
     // card reference to the cards table.
-    @Column(name = "card_id", nullable = false, updatable = false)
+    @Column(name = "card_id", updatable = false)
     private UUID cardId;
 
     // card reference to the cards table.
-    @Column(name = "balance", nullable = false, updatable = false)
-    private BigDecimal balance;
+    @Column(name = "balance", nullable = false, precision = 19, scale = 4)
+    private BigDecimal balance = BigDecimal.ZERO;
 
     // card name
     @Column(name = "name", nullable = false)
@@ -83,6 +83,7 @@ public class UserCardModel {
     private String brand;
 
     // Card funding type (e.g., DEBIT, CREDIT, PREPAID).
+    @Enumerated(EnumType.STRING)
     @Column(name = "type", nullable = false)
     private Datatypes.CardType type = Datatypes.CardType.DEBIT;
 
@@ -111,6 +112,7 @@ public class UserCardModel {
     private Boolean qrEnabled = false;
 
     // Card lifecycle state: ACTIVE or REMOVED (retained for auditability, never charged when REMOVED).
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private Datatypes.CardStatus status = Datatypes.CardStatus.ACTIVE;
 

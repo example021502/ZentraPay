@@ -9,6 +9,8 @@ import com.zentrapay.backend.exception.PaymentGatewayException;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
 import com.zentrapay.backend.repository.PaymentChannelRepository;
 import com.zentrapay.backend.service.bank.BankCatalogService;
+import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.service.gateway.GatewayServices;
 import com.zentrapay.backend.service.gateway.FlutterwaveServices;
 import com.zentrapay.backend.service.gateway.PaystackServices;
 import lombok.RequiredArgsConstructor;
@@ -40,20 +42,22 @@ public class PaymentChannelsService {
      */
     public List<PaymentChannelDTO> listChannels(String countryCode, String type) {
         List<PaymentChannel> channels = (type == null || type.isBlank())
-                ? paymentChannelRepository.findByCountryCode(countryCode)
-                : paymentChannelRepository.findByCountryCodeAndChannelType(countryCode, type.toUpperCase());
+                ? paymentChannelRepository.findByCountryCodeIgnoreCase(countryCode)
+                : paymentChannelRepository.findByCountryCodeIgnoreCaseAndChannelTypeIgnoreCase(countryCode, type.trim());
 
         return channels.stream()
                 .filter(PaymentChannel::isActive)
-                .map(c -> new PaymentChannelDTO(c.getChannelCode(), c.getChannelName(), c.getChannelType(), c.getCountryCode(), c.getGateway()))
+                .map(c -> new PaymentChannelDTO(c.getChannelCode(), c.getChannelName(), c.getChannelType(),
+                        c.getCountryCode(), c.getGateway() == null ? null : c.getGateway().name()))
                 .toList();
     }
 
     /**
      * Looks up the account holder's name for a bank account number.
      */
-    public ResolveAccountResponseDTO resolveAccount(String channelCode, String accountNumber) {
-        PaymentChannel channel = paymentChannelRepository.findById(channelCode)
+    public ResolveAccountResponseDTO resolveAccount(String countryCode, String channelCode, String accountNumber) {
+        PaymentChannel channel = paymentChannelRepository
+                .findFirstByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(channelCode, countryCode)
                 .orElseThrow(() -> new ResourceNotFoundException("Unknown payment channel: " + channelCode));
         if (!"BANK".equalsIgnoreCase(channel.getChannelType())) {
             throw new IllegalArgumentException("Account name lookup is only available for bank accounts");
@@ -63,14 +67,14 @@ public class PaymentChannelsService {
         PaymentGatewayException lastError = null;
 
         // Paystack first, then Flutterwave - each with its own code for this bank
-        for (String gateway : List.of("PAYSTACK", "FLUTTERWAVE")) {
+        for (Datatypes.Gateway gateway : GatewayServices.NATIONAL_ORDER) {
             String code = bank.map(b -> bankCatalogService.codeOnGateway(b, gateway, channel.getCountryCode()))
-                    .orElse("PAYSTACK".equals(gateway) ? channelCode : null);
+                    .orElse(gateway == Datatypes.Gateway.PAYSTACK ? channelCode : null);
             if (code == null) {
                 continue;
             }
             try {
-                GatewayAccountResult result = "PAYSTACK".equals(gateway)
+                GatewayAccountResult result = gateway == Datatypes.Gateway.PAYSTACK
                         ? paystackServices.resolveAccount(accountNumber, code)
                         : flutterwaveServices.resolveAccount(accountNumber, code);
                 return new ResolveAccountResponseDTO(result.accountName(), result.accountNumber() == null ? accountNumber : result.accountNumber());

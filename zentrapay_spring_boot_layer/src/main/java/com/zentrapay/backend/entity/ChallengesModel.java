@@ -37,6 +37,7 @@ public class ChallengesModel {
     @Column(name = "challenge_type", nullable = false, length = 50)
     private Datatypes.ChallengeType challengeType;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "reward", nullable = false)
     private Datatypes.RewardType reward;
 

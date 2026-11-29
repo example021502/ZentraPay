@@ -15,8 +15,7 @@ public interface LoanRepository extends JpaRepository<LoanModel, UUID> {
 
     List<LoanModel> findByUserIdOrderByAppliedAtDesc(UUID userId);
 
-    // A repayment reads the loan WITH a lock so two payments at once cannot both use the same balance
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT l FROM LoanModel l WHERE l.loanId = :loanId AND l.userId = :userId")
+    @Query("SELECT l FROM LoanModel l WHERE l.id = :loanId AND l.userId = :userId")
     Optional<LoanModel> findOwnedForUpdate(@Param("loanId") UUID loanId, @Param("userId") UUID userId);
 }

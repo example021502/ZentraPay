@@ -2,109 +2,72 @@ package com.zentrapay.backend.dto.payment;
 
 import com.zentrapay.backend.service.common.Datatypes;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * POST /api/payments/initialize - send money from the signed-in user.
- *
- * <pre>
- * {
- *   "pin": "1234", "TXN_Ref": "...",
- *   "transactionType": "P2P_TRANSFER" | "CASH_OUT_BANK" | "CASH_OUT_MOMO",
- *   "transfer": { "amount": 10, "currencyCode": "GHS", "purpose": "...", "destinationCurrencyCode"?: "GHS" },
- *   "appUser": { "userId": "...", "zentag": "..." }            // for P2P_TRANSFER
- *   "bank":    { "verificationToken": "...", "gatewayId": "..." }      // CASH_OUT_BANK (both from /verify-account)
- *   "mobileMoney": { "verificationToken": "...", "gatewayId": "..." }  // CASH_OUT_MOMO (both from /verify-account)
- * }
- * </pre>
- *
- * <p>The caller is always the SENDER (taken from the login token, never from the body).
- * {@code TXN_Ref} is the idempotency key: sending the same one again returns the first result
- * instead of paying twice. Older app builds send {@code channelType} (INTERNAL / BANK) instead
- * of {@code transactionType}; {@link #resolvedType()} understands both.
+ * A NATIONAL payment: sender and recipient are in the same country and exactly one currency is involved.
+ * It is both the currency debited and the currency received. To pay in another currency, convert first
+ * (/api/converter). Payments to another country go through /api/remittance.
+ * The server chooses the gateway (Paystack, with Flutterwave as the failover).
  */
 public record TransactionRequest(
         @NotBlank(message = "PIN missing!")
         String pin,
+
+        // A new value for every new payment; repeating it returns the first payment instead of paying again
         @NotBlank(message = "Idempotency key missing!")
+        @Size(max = 80, message = "Idempotency key is too long")
         String idempotencyKey,
+
         @NotNull(message = "Transfer details missing!")
         @Valid
         TransferDetails transfer,
-        @Valid
-        AppUserDetails appUser,
-        @Valid
-        BankDetails bank,
-        @Valid
-        MobileMoneyDetails mobileMoney,
+
+        @Valid AppUserDetails appUser,
+        @Valid BankDetails bank,
+        @Valid MobileMoneyDetails mobileMoney,
+
         Datatypes.TransactionType transactionType,
         String channelType
 ) {
 
-    /**
-     * Sending to another ZentraPay user.
-     */
     public record AppUserDetails(
             @NotNull(message = "Recipient missing!")
             UUID userId,
-            // May be blank when the app only knows the user id; the default account is used then
+            // Optional: the recipient account that was picked. It must hold the payment currency
             String zentag
     ) {
     }
 
-    /**
-     * Sending to a bank account that is not a ZentraPay account.
-     *
-     * <p>Only the token from {@code POST /api/payments/verify-account} is accepted. The bank, the
-     * account number and the holder name all come from what the provider confirmed (see
-     * DestinationTokenService), never from the request, so they cannot be altered or skipped.
-     */
     public record BankDetails(
             @NotBlank(message = "Please verify the account before sending")
-            String verificationToken,
-            // The gateway that verified the account (from /verify-account). Tried FIRST; the others are the fallback.
-            UUID gatewayId
+            String verificationToken
     ) {
     }
 
-    /**
-     * Sending to a mobile-money wallet; same rule as {@link BankDetails}.
-     */
     public record MobileMoneyDetails(
             @NotBlank(message = "Please verify the wallet before sending")
-            String verificationToken,
-            // The gateway that verified the wallet (from /verify-account); null when none could look it up
-            UUID gatewayId
+            String verificationToken
     ) {
     }
 
-    /**
-     * The amount part of the payment.
-     */
     public record TransferDetails(
             @NotNull(message = "Amount is required")
             @DecimalMin(value = "0.50", message = "Amount must be at least 0.50")
             BigDecimal amount,
+
             @NotBlank(message = "Currency code is required")
             String currencyCode,
-            // Fiat only for now; crypto is rejected
-            String currencyType,
-            String purpose,
-            // Currency the receiver gets; defaults to currencyCode (or the receiver's account currency)
-            String destinationCurrencyCode,
-            // Optional: the rate the app showed the user; rejected if it is no longer current
-            UUID rateId
+
+            @Size(max = 255, message = "The purpose is too long")
+            String purpose
     ) {
     }
 
-    /**
-     * The payment type, from {@code transactionType} or (older apps) {@code channelType}.
-     */
+    // The explicit type wins; otherwise it follows from the channel
     public Datatypes.TransactionType resolvedType() {
         if (transactionType != null) {
             return transactionType;

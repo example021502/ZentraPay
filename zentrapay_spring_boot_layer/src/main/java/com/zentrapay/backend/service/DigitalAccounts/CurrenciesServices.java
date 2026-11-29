@@ -1,63 +1,64 @@
 package com.zentrapay.backend.service.DigitalAccounts;
 
-import com.zentrapay.backend.dto.wallet.*;
+import com.zentrapay.backend.dto.accounts.SupportedCurrencies;
 import com.zentrapay.backend.entity.CurrenciesModel;
 import com.zentrapay.backend.repository.CurrenciesRepository;
+import com.zentrapay.backend.service.common.CurrencyUtil;
+import com.zentrapay.backend.service.common.Money;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class CurrenciesServices {
 
     private final CurrenciesRepository currencies;
 
-
-    // Fetches the authenticated user's fiat wallets (wallets table) and crypto
-    // wallets (crypto_wallets table) in the exact shape the frontend expects.
-    @Transactional(readOnly = true)
-    public List<SupportedCurrencyDTO> getCurrencies(List<String> codes) {
-        // Collects the fiat and crypto accounts with their balances for the home screen
-        log.info("===== EXTRACTING THE CURRENCIES FROM THE CURRENCIES TABLE ======");
-
-        return currencies.getCurrenciesByCodes(codes).stream()
-                .map(c -> new SupportedCurrencyDTO(
-                        c.getCode(),
-                        c.getCurrencyName()
-                )).toList();
+    public List<SupportedCurrencies> getCurrencies() {
+        return getCurrenciesExcept(List.of());
     }
 
-    @Transactional(readOnly = true)
-    public List<SupportedCurrencyDTO> getCurrencies() {
-        return currencies.findAll().stream().map(c -> new SupportedCurrencyDTO(
-                c.getCode(),
-                c.getCurrencyName()
-        )).toList();
+    // Active currencies that are not in the given list
+    public List<SupportedCurrencies> getCurrenciesExcept(Collection<String> codes) {
+        return currencies.findByActiveTrueOrderByCode().stream()
+                .filter(c -> codes.stream().noneMatch(code -> code.equalsIgnoreCase(c.getCode())))
+                .map(c -> new SupportedCurrencies(c.getCode(), c.getCurrencyName()))
+                .toList();
     }
 
-    @Transactional(readOnly = true)
     public List<String> getCurrenciesCodes() {
-        // Transform each CurrenciesModel entity to its currency code and collect into an unmodifiable list
-        return currencies.findAll().stream()
+        return currencies.findByActiveTrueOrderByCode().stream()
                 .map(CurrenciesModel::getCode)
                 .toList();
     }
 
-    public void requireSupportedCurrency(String currencyCode) {
-        if (!currencies.existsByCurrencyCode(currencyCode)) {
-            throw new RuntimeException("Currency not supported.");
+    // Returns the normalised code of a currency the platform supports
+    public String requireSupportedCurrency(String currencyCode) {
+        String code = Money.code(currencyCode);
+        return currencies.findByCodeIgnoreCase(code)
+                .filter(CurrenciesModel::isActive)
+                .map(CurrenciesModel::getCode)
+                .orElseThrow(() -> new IllegalArgumentException("The currency " + code + " is not supported"));
+    }
+
+    // The national currency of a country: what national payments there are made in
+    public String localCurrency(String countryCode) {
+        if (countryCode == null || countryCode.isBlank()) {
+            throw new IllegalArgumentException("Country code is required");
         }
+        String country = countryCode.trim();
+        // countryCode holds one code, or a comma separated list for shared currencies such as XOF
+        return currencies.findByActiveTrueOrderByCode().stream()
+                .filter(c -> c.getCountryCode() != null && Arrays.stream(c.getCountryCode().split(","))
+                        .anyMatch(code -> code.trim().equalsIgnoreCase(country)))
+                .map(CurrenciesModel::getCode)
+                .findFirst()
+                .orElseGet(() -> requireSupportedCurrency(CurrencyUtil.getCurrencyCode(country)));
     }
-
-    @Transactional(readOnly = true)
-    public String getCurrency(String countryCode) {
-        return currencies.getCurrencyCodeByCountryCode(countryCode);
-    }
-
-
 }

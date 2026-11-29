@@ -1,6 +1,7 @@
 package com.zentrapay.backend.service.schedule.mapper;
 
 import com.zentrapay.backend.entity.BillProviderModel;
+import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.dto.schedules.FlutterwaveBillCategoryResponseDTO;
 import org.springframework.stereotype.Component;
 
@@ -30,18 +31,19 @@ public class FlutterwaveBillProviderMapper {
                 })
                 .map(item -> {
                     BillProviderModel provider = new BillProviderModel();
-                    provider.setBillerCode(item.billerCode());
-                    provider.setBillerName(firstNonBlank(item.billerName(), item.name(), item.shortName()));
+                    provider.setCode(item.billerCode().trim());
+                    provider.setName(firstNonBlank(item.billerName(), item.name(), item.shortName()));
                     provider.setCategoryCode(resolveCategoryCode(item.categoryName()));
                     // Flutterwave always returns an ISO alpha-2 country; fall back to the
                     // country code we asked for in case a payload omits it.
                     provider.setCountryCode(firstNonBlank(item.country(), countryCode));
-                    provider.setChannelCode(item.billerCode());
+                    // The bill item of this biller: what a payment is made against
+                    provider.setChannelCode(firstNonBlank(item.itemCode(), item.billerCode()));
                     provider.setIsCrossBorderAllowed(Boolean.FALSE);
                     provider.setActive(Boolean.TRUE);
                     provider.setLogoUrl(null);
                     provider.setCustomerParamsSchema(null);
-                    provider.setGateway("flutterwave");
+                    provider.setGateway(Datatypes.Gateway.FLUTTERWAVE);
                     // Flutterwave does not expose fetch requirements in this endpoint;
                     // a small JSON payload is stored so reads never choke on a null JSONB.
                     provider.setFetchRequirement(List.of(
@@ -67,7 +69,7 @@ public class FlutterwaveBillProviderMapper {
      */
     static String resolveCategoryCode(String categoryName) {
         if (categoryName == null || categoryName.isBlank()) {
-            return "OTHER";
+            return "OTHERS";
         }
         String c = categoryName.toLowerCase();
         if (c.contains("airtime") || c.contains("data") || c.contains("mobile")) {
@@ -100,6 +102,6 @@ public class FlutterwaveBillProviderMapper {
         if (c.contains("entertainment") || c.contains("ticket") || c.contains("event") || c.contains("betting")) {
             return "ENTERTAINMENT";
         }
-        return "OTHER";
+        return "OTHERS";
     }
 }

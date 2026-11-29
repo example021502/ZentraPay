@@ -1,45 +1,66 @@
-// Updated UserBillProvidersServices aligned with the fixed LedgerOperations signatures and DTO fields
 package com.zentrapay.backend.service.bill;
 
-import com.zentrapay.backend.dto.bill.*;
-import com.zentrapay.backend.dto.gateway.*;
-import com.zentrapay.backend.entity.*;
+import com.zentrapay.backend.dto.bill.BillPaymentHistoryDTO;
+import com.zentrapay.backend.dto.bill.BillProviderDTO;
+import com.zentrapay.backend.dto.bill.BillTransactionDTO;
+import com.zentrapay.backend.dto.bill.PayRequestDTO;
+import com.zentrapay.backend.dto.bill.PayResponseDTO;
+import com.zentrapay.backend.dto.bill.PaymentSummaryDTO;
+import com.zentrapay.backend.dto.bill.ValidateRequestDTO;
+import com.zentrapay.backend.dto.bill.ValidateResponseDTO;
+import com.zentrapay.backend.dto.gateway.FlutterwaveBillPaymentResponseDTO;
+import com.zentrapay.backend.dto.gateway.FlutterwaveValidateBillAccountResponseDTO;
+import com.zentrapay.backend.entity.AccountsModel;
+import com.zentrapay.backend.entity.BillPaymentModel;
+import com.zentrapay.backend.entity.BillProviderModel;
+import com.zentrapay.backend.entity.TransactionModel;
+import com.zentrapay.backend.entity.UserModel;
 import com.zentrapay.backend.exception.PaymentGatewayException;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
-import com.zentrapay.backend.repository.*;
+import com.zentrapay.backend.repository.BillPaymentRepository;
+import com.zentrapay.backend.repository.BillProviderRepository;
+import com.zentrapay.backend.repository.TransactionRepository;
+import com.zentrapay.backend.repository.UserRepository;
 import com.zentrapay.backend.service.AccountsLimit.AccountsLimitServices;
 import com.zentrapay.backend.service.CountriesServices;
+import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
+import com.zentrapay.backend.service.DigitalAccounts.CurrenciesServices;
 import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.service.common.IdempotencyKeys;
+import com.zentrapay.backend.service.common.Money;
 import com.zentrapay.backend.service.common.Utils;
 import com.zentrapay.backend.service.gateway.FlutterwaveServices;
-import com.zentrapay.backend.service.gateway.OnafriqServices;
-import com.zentrapay.backend.service.gateway.PaystackServices;
-import com.zentrapay.backend.service.notification.NotificationsService;
+import com.zentrapay.backend.service.gateway.GatewayServices;
 import com.zentrapay.backend.service.payment.LedgerOperations;
+import com.zentrapay.backend.service.payment.TransactionRecorder;
 import com.zentrapay.backend.service.transaction.TransactionsServices;
 import com.zentrapay.backend.service.user.PinService;
-import com.zentrapay.backend.service.user.UsersService;
-import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
-
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
  * Bill providers (directory) and bill payments (electricity, TV, airtime, etc.).
  *
- * <p>Paying a bill follows a money-safe lifecycle: validate inputs and user/account eligibility,
- * create a draft transaction, debit the wallet, call the bill payment gateway,
- * settle into provider float on success, refund from pending clearing on a definite refusal,
- * or keep PENDING when the upstream outcome is unknown pending reconciliation.
+ * <p>Bills are national payments: the biller is in the user's country and one currency is used. They are
+ * paid through Flutterwave, because Paystack offers no bill payment API.
+ *
+ * <p>Money-safe order: check everything, debit the account, call the gateway outside the database
+ * transaction, then settle, refund on a definite refusal, or keep PENDING when the outcome is unknown.
  */
 @Slf4j
 @Service
@@ -47,37 +68,35 @@ import java.util.stream.Collectors;
 public class UserBillProvidersServices {
 
     private final CountriesServices countriesServices;
+    private final CurrenciesServices currenciesServices;
     private final AccountsLimitServices accountsLimitServices;
-    private final BillProviderRepository billProviders;
+    private final AccountsServices accountsServices;
     private final BillProviderRepository billProviderRepository;
     private final BillPaymentRepository billPaymentRepository;
     private final TransactionRepository transactionRepository;
-    private final AccountsServices accountsServices;
-    private final UserBillProvidersRepository userBillProvidersRepository;
+    private final UserRepository userRepository;
     private final BillPaymentsServices billPaymentsServices;
-
+    private final BillProvidersServices billProvidersServices;
     private final FlutterwaveServices flutterwaveServices;
-    private final OnafriqServices onafriqServices;
-    private final PaystackServices paystackServices;
+    private final GatewayServices gatewayServices;
     private final LedgerOperations ledgerOperations;
     private final TransactionsServices transactionsServices;
+    private final TransactionRecorder transactionRecorder;
     private final PinService pinService;
-    private final UsersService usersService;
-
-    private final NotificationsService notificationsService;
+    private final TransactionTemplate transactionTemplate;
+    private final EntityManager entityManager;
 
     // ==================================================================
     // Directory
     // ==================================================================
 
     @Transactional(readOnly = true)
-    public List<BillProviderDTO> listProviders(String countryCode) {
-        // Ensure the requested country is supported by ZentraPay before querying billers
-        countriesServices.requireSupportCountry(countryCode);
-        List<BillProviderModel> providers = dedupeByBiller(
-                billProviders.getProvidersByCountryCode(countryCode.toUpperCase())
-        );
-        return providers.stream()
+    public List<BillProviderDTO> listProviders(UUID userId, String countryCode) {
+        String country = countryCode == null || countryCode.isBlank()
+                ? requireUser(userId).getCountryCode() : countryCode;
+        country = countriesServices.requireSupportCountry(country).getCode();
+        return dedupeByBiller(billProviderRepository.findByCountryCodeIgnoreCaseAndActiveTrueOrderByName(country))
+                .stream()
                 .map(UserBillProvidersServices::toDTO)
                 .toList();
     }
@@ -86,360 +105,151 @@ public class UserBillProvidersServices {
     // Validate the customer reference (meter number, smartcard, phone ...)
     // ==================================================================
 
-    @Transactional(readOnly = true)
     public ValidateResponseDTO validate(ValidateRequestDTO request) {
-        // Trim customer identifier before querying biller validation endpoints
-        String customerRef = request.customerReference().trim();
-        log.info("==== Validating bill customer for provider {} ====", request.providerId());
-
         BillProviderModel provider = requirePayableProvider(request.providerId());
-
-        // Primary bill customer validation via Flutterwave
-        FlutterwaveValidateBillAccountResponseDTO flwResult = flutterwaveServices.validateBillAccount(
-                provider.getCode(),
-                provider.getChannelCode(),
-                customerRef
-        );
-        if (flwResult != null && flwResult.success() && flwResult.data() != null) {
-            return new ValidateResponseDTO(true, flwResult.data().name());
+        FlutterwaveValidateBillAccountResponseDTO result = flutterwaveServices.validateBillAccount(
+                provider.getCode(), provider.getChannelCode(), requireReference(request.customerReference()));
+        if (result != null && result.accepted()) {
+            return new ValidateResponseDTO(true, result.data().name());
         }
-
-        // Secondary fallback lookup via Paystack if supported for the provider/channel
-        PaystackValidateBillAccountResponseDTO pskResult = paystackServices.validateBillAccount(
-                provider.getCode(),
-                provider.getChannelCode(),
-                customerRef
-        );
-        if (pskResult != null && pskResult.success() && pskResult.data() != null) {
-            return new ValidateResponseDTO(true, pskResult.data().accountName());
-        }
-
-        throw new IllegalArgumentException("Account validation failed. Please verify your customer reference and try again.");
+        throw new IllegalArgumentException(
+                "Account validation failed. Please verify your customer reference and try again.");
     }
 
     // ==================================================================
     // Pay
     // ==================================================================
 
-    @Transactional
-    public PayResponseDTO pay(UUID userId, PayRequestDTO request) throws IllegalAccessException {
-        log.info("========== BILL PAYMENT START for user {} ==========", userId);
-
-        // 1.) Check idempotency and replay prior payment if already initiated
-        if (checkIdempotencyExists(request.idempotencyKey())) {
-            return replayBillPayment(request, userId);
+    public PayResponseDTO pay(UUID userId, PayRequestDTO request) {
+        String customer = requireReference(request.customerReference());
+        Optional<TransactionModel> earlier =
+                transactionsServices.findByIdempotencyKey(userId, request.idempotencyKey());
+        if (earlier.isPresent()) {
+            return replay(earlier.get(), request, customer);
         }
 
-        // Validate user status, PIN, sender eligibility, KYC, and transaction limits
-        UserModel user = usersService.getUser(userId);
-        usersService.requireActiveUser(user);
-        pinService.requireValid(user, request.pin());
-        usersService.requireEligibleSender(user);
-        usersService.checkKycStatus(user);
-        accountsLimitServices.checkAccountLimit(user.getKycTier(), request.amount(), request.currencyCode());
-
-        String sourceCurrencyCode = request.currencyCode().trim().toUpperCase();
-        BigDecimal amount = request.amount().setScale(2, RoundingMode.HALF_UP);
-        String customer = request.customerReference().trim();
-
-        // Verify user-to-provider linkage and matching currency
-        UserBillProviderModel userBillProvider = userBillProvidersRepository
-                .getAccountByUserIdAndProviderId(userId, request.providerId())
-                .orElseThrow(() -> new RuntimeException(
-                        "User and Bill provider connection can not be resolved. Please, re connect with the bill providers and retry."
-                ));
-
-        if (!sourceCurrencyCode.equalsIgnoreCase(userBillProvider.getCurrencyCode())) {
-            throw new RuntimeException(
-                    "Invalid currency. Please use your " + userBillProvider.getCurrencyCode() + " account for this operation."
-            );
-        }
-
-        // Confirm country support, provider activity, and cross-border rules
-        BillProviderModel provider = requirePayableProvider(request.providerId());
-        countriesServices.requireSupportCountry(provider.getCountryCode());
-
-        if (!Boolean.TRUE.equals(provider.getActive())) {
-            throw new RuntimeException("The provider is currently not active. Try again later.");
-        }
-        if (!user.getCountryCode().equalsIgnoreCase(provider.getCountryCode())
-                && !Boolean.TRUE.equals(provider.getIsCrossBorderAllowed())) {
-            throw new RuntimeException("Cross border transfers are not supported at the moment.");
-        }
-
-        // 2.) Debit sender account, create draft transaction & bill payment records, and record debit ledger entry
-        AccountsModel senderAccount = accountsServices.getAccount(userId, sourceCurrencyCode, null);
-        BigDecimal runningBalance = accountsServices.debit(amount, sourceCurrencyCode, senderAccount.getId());
-
-        // Save initial draft transaction record
-        TransactionModel draft = transactionsServices.addNew(
-                Utils.getRandomId(Utils.getInternalReferencePrefix),
-                null,
-                null,
-                request.idempotencyKey(),
-                amount,
-                null,
-                null,
-                null,
-                sourceCurrencyCode,
-                userBillProvider.getCurrencyCode(),
-                amount,
-                Datatypes.TransactionStatus.PENDING,
-                Datatypes.TransactionType.BILL_PAYMENT,
-                null,
-                userId,
-                user.getFirstName() + " " + user.getLastName(),
-                user.getEmail(),
-                user.getPhoneNumber(),
-                null,
-                request.accountName(),
-                null,
-                null,
-                request.customerReference(),
-                "Bill Payment for " + userBillProvider.getLabel() + "(" + userBillProvider.getCustomerName() + ")",
-                null,
-                null
-        );
-
-        // Post double-entry debit leg for the sender account
-        ledgerOperations.debit(
-                draft.getId(),
-                draft.getEntryId(),
-                accountsServices.getZentag(userId, sourceCurrencyCode),
-                amount,
-                runningBalance,
-                sourceCurrencyCode,
-                "Debited " + sourceCurrencyCode + " " + amount + " from your "
-                        + senderAccount.getLabel()
-                        + " account for your " + provider.getName()
-        );
-
-        // Save bill payment tracking record linked to the draft transaction
-        BillPaymentModel billPayment = billPaymentsServices.addNew(
-                userId,
-                userBillProvider.getProviderId(),
-                request.idempotencyKey(),
-                draft.getId(),
-                request.customerReference(),
-                request.amount(),
-                request.currencyCode()
-        );
-
-        // Notify sender of the debit initiation
-        notificationsService.pushNotification(
-                userId,
-                "Bill payment",
-                "Paying " + sourceCurrencyCode + " " + amount + " to " + provider.getName()
-                        + " cover your " + userBillProvider.getLabel() + " bill.",
-                Datatypes.NotificationTypes.DEBIT,
-                request.customerReference()
-        );
-
-        // 3.) Execute bill payment via Flutterwave (with optional Onafriq fallback when Flutterwave does not complete)
-        Datatypes.Gateway activeGateway = Datatypes.Gateway.FLUTTERWAVE;
+        UserModel user = requireUser(userId);
+        BillProviderModel provider = billProviderRepository.findById(request.providerId())
+                .orElseThrow(() -> new ResourceNotFoundException("Bill provider not found"));
+        TransactionModel draft = newDraft(user, provider, request, customer);
+        AccountsModel from;
         try {
-            String gatewayRef = Utils.getRandomId("zp_");
-            FlutterwaveBillPaymentResponseDTO flwResult = flutterwaveServices.payBill(
-                    provider.getCode(),
-                    provider.getChannelCode(),
-                    provider.getCountryCode().toUpperCase(),
-                    customer,
-                    amount,
-                    gatewayRef
-            );
+            from = check(user, provider, request, draft);
+        } catch (RuntimeException e) {
+            transactionRecorder.recordFailure(draft, e.getMessage());
+            throw e;
+        }
 
-            boolean flwAccepted = flwResult != null
-                    && "success".equalsIgnoreCase(flwResult.status())
-                    && flwResult.data() != null;
+        TransactionModel debited;
+        try {
+            // The debit and the bill record are saved together or not at all
+            debited = transactionTemplate.execute(status -> {
+                TransactionModel txn = ledgerOperations.debitForPayout(draft, from.getId());
+                billPaymentsServices.addNew(txn, provider.getId(), customer);
+                return txn;
+            });
+        } catch (DataIntegrityViolationException e) {
+            entityManager.clear();
+            return transactionsServices.findByIdempotencyKey(userId, request.idempotencyKey())
+                    .map(txn -> replay(txn, request, customer))
+                    .orElseThrow(() -> e);
+        } catch (IllegalArgumentException e) {
+            transactionRecorder.recordFailure(draft, e.getMessage());
+            throw e;
+        }
 
-            if (!flwAccepted) {
-                // Attempt secondary gateway via Onafriq when Flutterwave does not accept the payment
-                activeGateway = Datatypes.Gateway.ONAFRIQ;
-                OnAfriqBillPaymentResponseDTO onafriqResult = onafriqServices.payBill(
-                        gatewayRef,
-                        amount,
-                        sourceCurrencyCode,
-                        provider.getCountryCode().toUpperCase(),
-                        provider.getCode(),
-                        customer,
-                        user.getPhoneNumber()
-                );
+        TransactionModel txn = deliver(debited, provider, customer);
+        BillPaymentModel record = billPaymentsServices.findByTransaction(txn.getId())
+                .orElseThrow(() -> new IllegalStateException("Bill payment record missing"));
+        try {
+            billProvidersServices.remember(userId, provider, customer, txn.getSourceCurrencyCode(), request.accountName());
+        } catch (RuntimeException e) {
+            // Saving the biller for next time must never affect a payment that went through
+            log.warn("Could not save the biller account for user {}: {}", userId, e.getMessage());
+        }
+        return response(record, txn, provider);
+    }
 
-                if (onafriqResult == null || !"SUCCESSFUL".equalsIgnoreCase(onafriqResult.status()) || onafriqResult.data() == null) {
-                    throw new PaymentGatewayException("Bill payment failed on both gateways.");
-                }
+    private AccountsModel check(UserModel user, BillProviderModel provider, PayRequestDTO request,
+                                TransactionModel draft) {
+        if (user.getStatus() != Datatypes.UserStatus.ACTIVE) {
+            throw new IllegalArgumentException("Your account is " + user.getStatus().name().toLowerCase() + " at the moment");
+        }
+        pinService.requireValid(user, request.pin());
+        requirePayable(provider);
+        countriesServices.requireSupportCountry(provider.getCountryCode());
+        if (!user.getCountryCode().equalsIgnoreCase(provider.getCountryCode())) {
+            throw new IllegalArgumentException("Only bills in your own country can be paid");
+        }
+        String currency = currenciesServices.requireSupportedCurrency(draft.getSourceCurrencyCode());
+        String local = currenciesServices.localCurrency(provider.getCountryCode());
+        if (!local.equalsIgnoreCase(currency)) {
+            throw new IllegalArgumentException("This bill is paid in " + local + ". Convert your " + currency + " to "
+                    + local + " with the currency converter first, then pay.");
+        }
+        BigDecimal amount = Money.requirePositive(request.amount());
+        accountsLimitServices.checkSendLimit(user, amount, currency);
+        return accountsServices.checkBalance(user.getId(), currency, amount);
+    }
 
-                processResponse(activeGateway, onafriqResult, billPayment, draft, senderAccount.getId());
-            } else {
-                processResponse(activeGateway, flwResult, billPayment, draft, senderAccount.getId());
+    // Asks Flutterwave to pay a bill that has already been debited
+    private TransactionModel deliver(TransactionModel debited, BillProviderModel provider, String customer) {
+        Datatypes.Gateway gateway = Datatypes.Gateway.FLUTTERWAVE;
+        String reference = LedgerOperations.gatewayReference(debited);
+        TransactionModel current = ledgerOperations.assignGateway(debited.getId(), gateway);
+        if (current.getStatus() != Datatypes.TransactionStatus.INITIATED) {
+            return current;
+        }
+        try {
+            FlutterwaveBillPaymentResponseDTO result = flutterwaveServices.payBill(
+                    provider.getCode(), provider.getChannelCode(), provider.getCountryCode().toUpperCase(),
+                    customer, debited.getAmount(), reference);
+            if (result == null || result.status() == null) {
+                throw PaymentGatewayException.unknownOutcome("Flutterwave returned no answer", null);
             }
-
+            if ("error".equalsIgnoreCase(result.status()) || "failed".equalsIgnoreCase(result.status())) {
+                throw new PaymentGatewayException("Flutterwave refused the bill: " + result.message());
+            }
+            boolean settled = "success".equalsIgnoreCase(result.status()) && result.data() != null;
+            TransactionModel updated = ledgerOperations.markSubmitted(debited.getId(), gateway, reference,
+                    result.data() == null ? null : result.data().flwRef(), settled);
+            if (settled) {
+                billPaymentsServices.saveToken(debited.getId(), result.data().rechargeToken());
+            }
+            return updated;
         } catch (PaymentGatewayException e) {
             if (e.isOutcomeUnknown()) {
-                // Keep funds held in pending clearing and mark submitted as unsettled for reconciliation
-                log.warn("Bill payment {} outcome UNKNOWN - kept PENDING: {}", draft.getInternalReferenceId(), e.getMessage());
-                draft = ledgerOperations.markSubmitted(draft.getId(), Datatypes.Gateway.valueOf(provider.getName()), false);
-                billPayment.setStatus(Datatypes.TransactionStatus.PENDING);
-                billPaymentRepository.save(billPayment);
-            } else {
-                // Definite refusal: refund debit from clearing back to sender account and mark payment FAILED
-                log.warn("Bill payment {} refused: {}", draft.getInternalReferenceId(), e.getMessage());
-                ledgerOperations.refundFailedBill(
-                        draft.getId(),
-                        draft.getEntryId(),
-                        resolvePendingBillsClearingAccountId(sourceCurrencyCode),
-                        senderAccount.getId(),
-                        amount,
-                        sourceCurrencyCode
-                );
-                billPayment.setStatus(Datatypes.TransactionStatus.FAILED);
-                draft.setStatus(Datatypes.TransactionStatus.FAILED);
-                billPaymentRepository.save(billPayment);
-                transactionsServices.save(draft);
-                throw new PaymentGatewayException(
-                        "The bill payment could not be completed and your money has been returned to your wallet."
-                );
+                log.warn("Bill payment {} outcome UNKNOWN - kept PENDING: {}", reference, e.getMessage());
+                return ledgerOperations.markSubmitted(debited.getId(), gateway, reference, null, false);
             }
+            log.warn("Bill payment {} refused: {}", reference, e.getMessage());
+            if (!ledgerOperations.refund(debited.getId(), false, e.getMessage())) {
+                return transactionsServices.getTransaction(debited.getId());
+            }
+            throw new PaymentGatewayException(
+                    "The bill payment could not be completed and your money has been returned to your account.");
+        } catch (RuntimeException e) {
+            log.error("Bill payment {}: unexpected error, kept PENDING", reference, e);
+            return ledgerOperations.markSubmitted(debited.getId(), gateway, reference, null, false);
         }
-
-        log.info("========== BILL PAYMENT DONE: {} {} ==========", draft.getInternalReferenceId(), draft.getStatus());
-        return new PayResponseDTO(
-                new PaymentSummaryDTO(billPayment.getId(), draft.getStatus().name()),
-                toTransactionDTO(draft, provider, activeGateway)
-        );
     }
 
-    // Overloaded response processor for Flutterwave bill payment responses
-    public void processResponse(
-            Datatypes.Gateway gateway,
-            FlutterwaveBillPaymentResponseDTO response,
-            BillPaymentModel payment,
-            TransactionModel transaction,
-            UUID userWalletAccountId
-    ) {
-        String topStatus = response != null ? response.status() : null;
-        var data = response != null ? response.data() : null;
-        String currencyCode = transaction.getSourceCurrencyCode();
-
-        if ("success".equalsIgnoreCase(topStatus) && data != null) {
-            // Scenario A: Settle from pending bills clearing into provider float and mark completed
-            ledgerOperations.settleBillSuccess(
-                    transaction.getId(),
-                    transaction.getEntryId(),
-                    resolvePendingBillsClearingAccountId(currencyCode),
-                    resolveProviderFloatAccountId(gateway, currencyCode),
-                    transaction.getAmount(),
-                    currencyCode
-            );
-            payment.setStatus(Datatypes.TransactionStatus.SUCCESS);
-            transaction.setStatus(Datatypes.TransactionStatus.SUCCESS);
-            payment.setToken(data.rechargeToken());
-        } else if ("error".equalsIgnoreCase(topStatus) || "failed".equalsIgnoreCase(topStatus)) {
-            // Scenario B: Refund from pending bills clearing back to user wallet account and mark failed
-            ledgerOperations.refundFailedBill(
-                    transaction.getId(),
-                    transaction.getEntryId(),
-                    resolvePendingBillsClearingAccountId(currencyCode),
-                    userWalletAccountId,
-                    transaction.getAmount(),
-                    currencyCode
-            );
-            payment.setStatus(Datatypes.TransactionStatus.FAILED);
-            transaction.setStatus(Datatypes.TransactionStatus.FAILED);
-        } else {
-            // Scenario C: Still processing -> keep PENDING for webhook and scheduled poller
-            payment.setStatus(Datatypes.TransactionStatus.PENDING);
-            transaction.setStatus(Datatypes.TransactionStatus.PENDING);
+    // A repeated request returns the first payment without moving money again
+    private PayResponseDTO replay(TransactionModel earlier, PayRequestDTO request, String customer) {
+        BillPaymentModel record = billPaymentsServices.findByTransaction(earlier.getId()).orElse(null);
+        boolean same = record != null
+                && record.getProviderId().equals(request.providerId())
+                && record.getCustomerReference().equals(customer)
+                && record.getAmount().compareTo(request.amount()) == 0
+                && record.getCurrencyCode().equalsIgnoreCase(request.currencyCode().trim());
+        if (!same) {
+            throw new IllegalArgumentException("This idempotency key was already used for a different payment");
         }
-
-        billPaymentRepository.save(payment);
-        transactionsServices.save(transaction);
+        BillProviderModel provider = billProviderRepository.findById(record.getProviderId())
+                .orElseThrow(() -> new ResourceNotFoundException("Bill provider not found"));
+        return response(record, earlier, provider);
     }
 
-    // Overloaded response processor for Onafriq bill payment responses
-    public void processResponse(
-            Datatypes.Gateway gateway,
-            OnAfriqBillPaymentResponseDTO response,
-            BillPaymentModel payment,
-            TransactionModel transaction,
-            UUID userWalletAccountId
-    ) {
-        String status = (response != null && response.data() != null) ? response.status() : null;
-        String currencyCode = transaction.getSourceCurrencyCode();
-
-        if ("SUCCESSFUL".equalsIgnoreCase(status) || "COMPLETED".equalsIgnoreCase(status)) {
-            // Scenario A: Settle from pending bills clearing into provider float
-            ledgerOperations.settleBillSuccess(
-                    transaction.getId(),
-                    transaction.getEntryId(),
-                    resolvePendingBillsClearingAccountId(currencyCode),
-                    resolveProviderFloatAccountId(gateway, currencyCode),
-                    transaction.getAmount(),
-                    currencyCode
-            );
-            payment.setStatus(Datatypes.TransactionStatus.SUCCESS);
-            transaction.setStatus(Datatypes.TransactionStatus.SUCCESS);
-            payment.setToken(response.data().token());
-        } else if ("FAILED".equalsIgnoreCase(status) || "REJECTED".equalsIgnoreCase(status)) {
-            // Scenario B: Refund from pending bills clearing back to user wallet account
-            ledgerOperations.refundFailedBill(
-                    transaction.getId(),
-                    transaction.getEntryId(),
-                    resolvePendingBillsClearingAccountId(currencyCode),
-                    userWalletAccountId,
-                    transaction.getAmount(),
-                    currencyCode
-            );
-            payment.setStatus(Datatypes.TransactionStatus.FAILED);
-            transaction.setStatus(Datatypes.TransactionStatus.FAILED);
-        } else {
-            // Scenario C: Async pending -> wait for webhook or poller
-            payment.setStatus(Datatypes.TransactionStatus.PENDING);
-            transaction.setStatus(Datatypes.TransactionStatus.PENDING);
-        }
-
-        billPaymentRepository.save(payment);
-        transactionsServices.save(transaction);
-    }
-
-    // CHECK IDEMPOTENCY KEY
-    public boolean checkIdempotencyExists(String key) {
-        return billPaymentRepository.existsByIdempotencyKey(key);
-    }
-
-    // REPLAY PREVIOUS OPERATION
-    // Replay existing payment state for duplicate idempotency keys without re-running ledger mutations
-    @Transactional(readOnly = true)
-    public PayResponseDTO replayBillPayment(PayRequestDTO req, UUID userId) {
-
-        if (userId == null) {
-            throw new IllegalArgumentException("User ID is required for replay");
-        }
-
-        // Look up the existing payment record associated with this idempotency key
-        TransactionModel existingTx = transactionsServices
-                .getTransactionByIdempotencyKey(req.idempotencyKey().trim());
-
-        // Ensure the caller owns the original transaction
-        if (!userId.equals(existingTx.getSenderId())) {
-            throw new SecurityException("Idempotency key belongs to a different user");
-        }
-
-        // Guard against reusing the same idempotency key with a conflicting amount or currency
-        if (req.amount() != null && existingTx.getAmount() != null
-                && existingTx.getAmount().compareTo(req.amount()) != 0) {
-            throw new IllegalStateException("Idempotency key reused with a different amount");
-        }
-        if (req.currencyCode() != null && existingTx.getSourceCurrencyCode() != null
-                && !existingTx.getSourceCurrencyCode().equalsIgnoreCase(req.currencyCode().trim())) {
-            throw new IllegalStateException("Idempotency key reused with a different currency");
-        }
-
-        /**
-         * TO BE FINISHED LATER....
-         * */
-        return null;
-    }
     // ==================================================================
     // History
     // ==================================================================
@@ -482,38 +292,67 @@ public class UserBillProvidersServices {
     // Helpers
     // ==================================================================
 
-    // Resolve currency-specific pending bills clearing ledger account ID
-    private UUID resolvePendingBillsClearingAccountId(String currencyCode) {
-        return accountsServices.getOrCreateSystemClearingAccount(Datatypes.AccountTypes.CLEARING, currencyCode);
+    private TransactionModel newDraft(UserModel user, BillProviderModel provider, PayRequestDTO request,
+                                      String customer) {
+        String currency = Money.code(request.currencyCode());
+        BigDecimal amount = Money.scale(request.amount());
+        TransactionModel draft = new TransactionModel();
+        draft.setIdempotencyKey(IdempotencyKeys.scoped(user.getId(), request.idempotencyKey()));
+        draft.setInternalReferenceId(Utils.getRandomId(Utils.getInternalReferencePrefix));
+        draft.setTransactionType(Datatypes.TransactionType.BILL_PAYMENT);
+        draft.setAmount(amount);
+        draft.setSourceCurrencyCode(currency);
+        draft.setDestinationCurrencyCode(currency);
+        draft.setDestinationAmount(amount);
+        draft.setPurpose("Bill payment: " + provider.getName());
+        draft.setSenderId(user.getId());
+        draft.setSenderName(user.getFirstName() + " " + user.getLastName());
+        draft.setSenderEmail(user.getEmail());
+        draft.setSenderPhoneNumber(user.getPhoneNumber());
+        draft.setReceiverName(provider.getName());
+        draft.setDestinationIdentifier(customer);
+        return draft;
     }
 
-    // Resolve gateway- and currency-specific float ledger account ID
-    private UUID resolveProviderFloatAccountId(Datatypes.Gateway gateway, String currencyCode) {
-        return accountsServices.getOrCreateSystemFloatAccount(gateway, currencyCode);
+    private static String requireReference(String value) {
+        String reference = value == null ? "" : value.trim();
+        // The reference is put into gateway addresses, so only plain characters are accepted
+        if (!reference.matches("[A-Za-z0-9+._-]{1,60}")) {
+            throw new IllegalArgumentException("Please check the customer reference");
+        }
+        return reference;
     }
 
     private BillProviderModel requirePayableProvider(UUID providerId) {
-        // Ensure the bill provider exists, is active, is routed via Flutterwave, and has a channel/item code
         BillProviderModel provider = billProviderRepository.findById(providerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Bill provider not found"));
+        requirePayable(provider);
+        return provider;
+    }
+
+    // Active, routed through Flutterwave, and carrying the biller and item codes
+    private void requirePayable(BillProviderModel provider) {
         boolean payable = Boolean.TRUE.equals(provider.getActive())
-                && Datatypes.Gateway.FLUTTERWAVE.equals(provider.getGateway())
+                && Datatypes.Gateway.FLUTTERWAVE == provider.getGateway()
+                && gatewayServices.isEnabled(Datatypes.Gateway.FLUTTERWAVE)
                 && provider.getChannelCode() != null && !provider.getChannelCode().isBlank()
                 && provider.getCode() != null && !provider.getCode().isBlank();
         if (!payable) {
             throw new IllegalArgumentException("This bill provider cannot be paid right now");
         }
-        return provider;
+    }
+
+    private UserModel requireUser(UUID userId) {
+        return userRepository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
     private static List<BillProviderModel> dedupeByBiller(List<BillProviderModel> providers) {
         final Map<String, BillProviderModel> unique = new LinkedHashMap<>();
         for (BillProviderModel p : providers) {
-            if (p.getActive() != null && !p.getActive()) {
-                continue;
-            }
             final String code = p.getCode();
-            final String key = (code == null || code.isBlank()) ? normalize(p.getName()) : normalize(code);
+            // Items of one biller (e.g. data bundles) are separate entries, told apart by their item code
+            final String key = (code == null || code.isBlank())
+                    ? normalize(p.getName()) : normalize(code) + "|" + normalize(p.getChannelCode());
             final BillProviderModel existing = unique.get(key);
             if (existing == null || prefers(p, existing)) {
                 unique.put(key, p);
@@ -551,19 +390,21 @@ public class UserBillProvidersServices {
         );
     }
 
-    private static BillTransactionDTO toTransactionDTO(TransactionModel txn, BillProviderModel provider, Datatypes.Gateway gateway) {
-        return new BillTransactionDTO(
-                txn.getId(),
-                txn.getTransactionType().name(),
-                txn.getAmount(),
-                txn.getSourceCurrencyCode(),
-                txn.getStatus().name(),
-                gateway,
-                txn.getInternalReferenceId(),
-                provider.getName(),
-                txn.getDestinationIdentifier(),
-                txn.getPurpose(),
-                txn.getCreatedAt()
-        );
+    private static PayResponseDTO response(BillPaymentModel record, TransactionModel txn, BillProviderModel provider) {
+        return new PayResponseDTO(
+                new PaymentSummaryDTO(record.getId(), txn.getStatus().name()),
+                new BillTransactionDTO(
+                        txn.getId(),
+                        txn.getTransactionType().name(),
+                        txn.getAmount(),
+                        txn.getSourceCurrencyCode(),
+                        txn.getStatus().name(),
+                        txn.getGateway(),
+                        txn.getInternalReferenceId(),
+                        provider.getName(),
+                        txn.getDestinationIdentifier(),
+                        txn.getPurpose(),
+                        txn.getCreatedAt()
+                ));
     }
 }

@@ -54,7 +54,6 @@ public class CardsServices {
             return Collections.emptyList();
         }
         return uCards.stream().map(card -> {
-            CardsModel cInfo = cardsRepository.findByCardId(card.getId());
             return new UserCardsDTO(
                     card.getId(),
                     card.getUserId(),
@@ -79,24 +78,6 @@ public class CardsServices {
                     card.getLastUsedAt()
             );
         }).toList();
-    }
-
-    @Transactional
-    public UserCardModel NewCard() {
-        // CARD CREATION AND LINKING HERE ....
-        return null;
-    }
-
-    @Transactional
-    public boolean deleteCard() {
-        // CARD DELETION HERE ....
-        return true;
-    }
-
-    @Transactional
-    public UserCardModel updateCard() {
-        // CARD UPDATING HERE ....
-        return null;
     }
 
 }

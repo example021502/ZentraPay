@@ -7,17 +7,17 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+// One row per network per gateway: the code is what that gateway calls the network
 public interface MobileMoneyRepository extends JpaRepository<MobileMoneyProvidersModel, UUID> {
 
-    // Used by the provider sync job to upsert instead of duplicating rows.
-    Optional<MobileMoneyProvidersModel> findByGlobalCode(String globalCode);
+    Optional<MobileMoneyProvidersModel> findFirstByCodeIgnoreCaseAndCountryCodeIgnoreCase(String code, String countryCode);
 
-    // A network is identified by its code AND country ("MTN" exists in several countries)
-    Optional<MobileMoneyProvidersModel> findByGlobalCodeAndCountryCode(String globalCode, String countryCode);
+    Optional<MobileMoneyProvidersModel> findFirstByGatewayIdAndCountryCodeIgnoreCaseAndNameIgnoreCase(
+            UUID gatewayId, String countryCode, String name);
 
-    // Search / pickers: active networks of one country
+    List<MobileMoneyProvidersModel> findByGatewayIdAndCountryCodeIgnoreCase(UUID gatewayId, String countryCode);
+
     List<MobileMoneyProvidersModel> findByCountryCodeIgnoreCaseAndActiveTrueOrderByName(String countryCode);
 
-    // Search / pickers: active networks of every country except one
     List<MobileMoneyProvidersModel> findByCountryCodeNotIgnoreCaseAndActiveTrueOrderByName(String countryCode);
 }

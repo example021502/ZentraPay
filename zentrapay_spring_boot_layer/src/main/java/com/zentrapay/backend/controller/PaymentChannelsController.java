@@ -3,6 +3,8 @@ package com.zentrapay.backend.controller;
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.payment.PaymentChannelDTO;
 import com.zentrapay.backend.dto.gateway.ResolveAccountResponseDTO;
+import com.zentrapay.backend.security.AuthenticatedUser;
+import com.zentrapay.backend.security.CurrentUser;
 import com.zentrapay.backend.service.payment.PaymentChannelsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -35,9 +37,11 @@ public class PaymentChannelsController {
 
     @GetMapping("/resolve")
     public ResponseEntity<ApiResponse<ResolveAccountResponseDTO>> resolve(
+            @CurrentUser AuthenticatedUser user,
             @RequestParam String channelCode,
             @RequestParam String accountNumber) {
-        ResolveAccountResponseDTO resolved = paymentChannelsService.resolveAccount(channelCode, accountNumber);
+        ResolveAccountResponseDTO resolved = paymentChannelsService.resolveAccount(
+                user.getCountryCode(), channelCode, accountNumber);
         return ResponseEntity.ok(ApiResponse.success(resolved, "Account resolved"));
     }
 }

@@ -1,114 +1,103 @@
 package com.zentrapay.backend.service.reference;
 
-import lombok.extern.slf4j.Slf4j;
-import com.zentrapay.backend.entity.BanksModel;
-import com.zentrapay.backend.repository.BanksRepository;
-import com.zentrapay.backend.repository.ProviderCategoryRepository;
-import com.zentrapay.backend.service.region.CurrencyCatalog;
-import com.zentrapay.backend.service.CountriesServices;
 import com.zentrapay.backend.dto.reference.BankDTO;
 import com.zentrapay.backend.dto.reference.CountryDTO;
 import com.zentrapay.backend.dto.reference.CurrencyDTO;
 import com.zentrapay.backend.dto.reference.ProviderCategoryDTO;
+import com.zentrapay.backend.entity.BanksModel;
+import com.zentrapay.backend.entity.CountriesModel;
+import com.zentrapay.backend.entity.CurrenciesModel;
+import com.zentrapay.backend.repository.BanksRepository;
+import com.zentrapay.backend.repository.CurrenciesRepository;
+import com.zentrapay.backend.service.CountriesServices;
+import com.zentrapay.backend.service.DigitalAccounts.CurrenciesServices;
+import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.service.region.CurrencyCatalog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.MissingResourceException;
 
 /**
- * Read-only reference/lookup data — countries, currencies, provider categories.
- * All public, all "load once" client-side (see API_CONTRACT.md §2).
- *
- * <p>Everything here comes from {@code gateway_countries} alone: the countries,
- * and the currencies (each country's {@code default_currency}). There is no
- * currencies table; the directory is kept fresh by the scheduled
- * GatewayDirectorySyncService.
+ * Read-only reference data: countries, currencies, bill categories and the bank catalogue.
+ * All public, all "load once" on the client.
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReferenceService {
 
-    private final GatewayCountriesRepository gatewayCountriesRepository;
     private final CountriesServices countriesServices;
-    private final ProviderCategoryRepository providerCategoryRepository;
+    private final CurrenciesServices currenciesServices;
+    private final CurrenciesRepository currenciesRepository;
     private final BanksRepository banksRepository;
 
     public List<CountryDTO> getCountries() {
-        return gatewayCountriesRepository.findByActive(true).stream()
+        return countriesServices.activeCountries().stream()
                 .map(c -> new CountryDTO(
-                        c.getCountryCode(),
-                        c.getIso3Code(),
-                        c.getCountryName(),
+                        c.getCode(),
+                        iso3(c.getCode()),
+                        c.getName(),
                         c.getDialCode(),
-                        c.getDefaultCurrency(),
-                        c.getRegion()))
+                        defaultCurrency(c),
+                        null))
                 .toList();
     }
 
-    // Currencies are the countries' default currencies - there is no separate currencies table
     public List<CurrencyDTO> getCurrencies() {
-        return countriesServices.supportedCurrencyCodes().stream()
-                .map(code -> new CurrencyDTO(
-                        code,
-                        CurrencyCatalog.name(code),
-                        CurrencyCatalog.symbol(code),
+        return currenciesRepository.findByActiveTrueOrderByCode().stream()
+                .map(c -> new CurrencyDTO(
+                        c.getCode(),
+                        c.getCurrencyName(),
+                        CurrencyCatalog.symbol(c.getCode()),
                         false,
-                        CurrencyCatalog.decimals(code),
-                        countriesServices.countriesUsing(code)))
+                        CurrencyCatalog.decimals(c.getCode()),
+                        countriesOf(c)))
                 .toList();
     }
 
     public List<ProviderCategoryDTO> getProviderCategories() {
-        return providerCategoryRepository.findAll().stream()
-                .map(c -> new ProviderCategoryDTO(c.getCategoryCode(), c.getCategoryName()))
+        return Arrays.stream(Datatypes.ProviderCategory.values())
+                .map(c -> new ProviderCategoryDTO(c.name(), c.getDisplayName()))
                 .toList();
     }
 
     /**
-     * Bank catalog for the ZBank "link a bank" sheet.
+     * Bank catalogue for the bank pickers.
      *
-     * @param query   optional case-insensitive filter on name/code/country/gateway.
-     * @param country optional ISO country filter (e.g. {@code "GH"}).
-     * @return only active banks, ordered by name so the picker is stable.
+     * @param query   optional case-insensitive filter on name or code
+     * @param country optional ISO country filter (e.g. {@code "GH"})
+     * @return active banks ordered by name, each listed once even when several gateways carry it
      */
     public List<BankDTO> getBanks(String query, String country) {
-        // Bank catalogue for the link-a-bank sheet, optionally filtered by text and country
-        log.info("Loading banks (query={}, country={})", query, country);
-        String filter = query == null ? "" : query.trim();
-        boolean hasCountry = country != null && !country.isBlank();
-        String countryFilter = hasCountry ? country : null;
-
-        // `getMatchedBanks`' JPQL matches `LOWER(country_code) = :country`, so
-        // the country param MUST be lowercase — "GH" never equals "gh", and the
-        // query has no wildcard form (passing "%" matched nothing either), which
-        // made every search in the link-bank sheet return an empty list. With no
-        // country filter we fall back to findAll; the in-memory filters below
-        // do the rest (SearchContactsService passes lowercased params too).
-        List<BanksModel> source = (filter.isEmpty() || countryFilter == null)
+        String filter = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        List<BanksModel> source = country == null || country.isBlank()
                 ? banksRepository.findAll()
-                : banksRepository.getMatchedBanks(filter, countryFilter.toLowerCase());
+                : banksRepository.findByCountryCodeIgnoreCaseOrderByName(country.trim());
 
-        return source.stream()
-                .filter(b -> Boolean.TRUE.equals(b.getActive()))
-                .filter(b -> countryFilter == null
-                        || countryFilter.equalsIgnoreCase(b.getCountryCode()))
-                .filter(b -> filter.isEmpty()
-                        || containsIgnoreCase(b.getBankName(), filter)
-                        || containsIgnoreCase(b.getCode(), filter)
-                        || containsIgnoreCase(b.getCountry(), filter)
-                        || containsIgnoreCase(b.getCountryCode(), filter)
-                        || containsIgnoreCase(b.getGateway(), filter))
-                .sorted(java.util.Comparator.comparing(
-                        BanksModel::getBankName,
-                        java.util.Comparator.nullsLast(String::compareToIgnoreCase)))
+        Map<String, BanksModel> unique = new LinkedHashMap<>();
+        source.stream()
+                .filter(b -> b.getActive() == Datatypes.AccountStatus.ACTIVE)
+                .filter(b -> filter.isEmpty() || contains(b.getName(), filter) || contains(b.getCode(), filter))
+                // Paystack first: it is the gateway national payouts try first
+                .sorted(Comparator.comparing((BanksModel b) -> b.getName().toLowerCase(Locale.ROOT))
+                        .thenComparing(b -> b.getGateway() == Datatypes.Gateway.PAYSTACK ? 0 : 1))
+                .forEach(b -> unique.putIfAbsent(
+                        (b.getCountryCode() + "|" + b.getName()).toLowerCase(Locale.ROOT), b));
+
+        return unique.values().stream()
                 .map(b -> new BankDTO(
-                        b.getBankId(),
+                        b.getId(),
                         b.getCode(),
-                        b.getBankName(),
-                        b.getGateway(),
+                        b.getName(),
+                        b.getGateway() == null ? null : b.getGateway().name(),
                         b.getCurrencyCode(),
                         b.getCountryCode(),
                         b.getCountry(),
@@ -118,7 +107,34 @@ public class ReferenceService {
                 .toList();
     }
 
-    private static boolean containsIgnoreCase(String value, String needle) {
-        return value != null && value.toLowerCase().contains(needle.toLowerCase());
+    private String defaultCurrency(CountriesModel country) {
+        try {
+            return currenciesServices.localCurrency(country.getCode());
+        } catch (IllegalArgumentException unsupported) {
+            return "";
+        }
+    }
+
+    // currencies.country_code holds one code, or a comma separated list for shared currencies such as XOF
+    private static List<String> countriesOf(CurrenciesModel currency) {
+        if (currency.getCountryCode() == null) {
+            return List.of();
+        }
+        return Arrays.stream(currency.getCountryCode().split(","))
+                .map(String::trim)
+                .filter(code -> !code.isEmpty())
+                .toList();
+    }
+
+    private static String iso3(String code) {
+        try {
+            return Locale.of("", code).getISO3Country();
+        } catch (MissingResourceException unknown) {
+            return "";
+        }
+    }
+
+    private static boolean contains(String value, String needle) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(needle);
     }
 }

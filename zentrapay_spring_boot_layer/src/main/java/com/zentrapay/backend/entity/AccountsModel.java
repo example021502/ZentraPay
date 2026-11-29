@@ -27,7 +27,7 @@ import java.util.UUID;
                 // Speeds up loading all virtual accounts/wallets owned by a user.
                 @Index(name = "idx_virtual_accounts_user_id", columnList = "user_id"),
                 // Speeds up querying active accounts for a user.
-                @Index(name = "idx_virtual_accounts_user_active", columnList = "user_id, is_active")
+                @Index(name = "idx_virtual_accounts_user_status", columnList = "user_id, status")
         }
 )
 public class AccountsModel {
@@ -51,10 +51,12 @@ public class AccountsModel {
     private String currencyCode;
 
     // Provisioning or lifecycle state of the virtual account (e.g., ACTIVE, PENDING, INACTIVE, SUSPENDED).
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
     private Datatypes.AccountStatus status = Datatypes.AccountStatus.ACTIVE;
 
     // Virtual account classification or rail type (e.g., INDIVIDUAL, DYNAMIC, STATIC, NUBAN).
+    @Enumerated(EnumType.STRING)
     @Column(name = "account_type", nullable = false, length = 40)
     private Datatypes.AccountTypes accountType = Datatypes.AccountTypes.USER;
 
@@ -74,9 +76,6 @@ public class AccountsModel {
     @Column(name = "balance", nullable = false, precision = 19, scale = 4)
     private BigDecimal balance = BigDecimal.ZERO;
 
-    // Indicates whether this virtual account is currently active and usable.
-    @Column(name = "active", nullable = false)
-    private Datatypes.AccountStatus active = Datatypes.AccountStatus.ACTIVE;
 
     // Indicates whether this is the user's default currency wallet/account.
     @Column(name = "is_default", nullable = false)

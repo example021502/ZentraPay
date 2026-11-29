@@ -1,12 +1,13 @@
 package com.zentrapay.backend.service.savings;
 
+import com.zentrapay.backend.entity.AccountsModel;
 import com.zentrapay.backend.entity.SavingsGoalModel;
 import com.zentrapay.backend.entity.TransactionModel;
 import com.zentrapay.backend.entity.UserModel;
 import com.zentrapay.backend.repository.SavingsGoalRepository;
 import com.zentrapay.backend.repository.TransactionRepository;
 import com.zentrapay.backend.repository.UserRepository;
-import com.zentrapay.backend.repository.UserSavingsRepository;
+import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
 import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.service.payment.LedgerOperations;
 import com.zentrapay.backend.service.payment.TransactionRecorder;
@@ -51,7 +52,7 @@ class SavingsGoalServiceTest {
     private SavingsGoalRepository goalRepository;
     private LedgerOperations ledger;
     private TransactionRecorder recorder;
-    private UserSavingsRepository userSavings;
+    private AccountsServices accounts;
     private SavingsGoalService service;
     private SavingsGoalModel goal;
 
@@ -61,21 +62,21 @@ class SavingsGoalServiceTest {
         goalRepository = mock(SavingsGoalRepository.class);
         ledger = mock(LedgerOperations.class);
         recorder = mock(TransactionRecorder.class);
-        userSavings = mock(UserSavingsRepository.class);
+        accounts = mock(AccountsServices.class);
         UserRepository users = mock(UserRepository.class);
         TransactionTemplate tx = mock(TransactionTemplate.class);
         when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<Object>) inv.getArgument(0)).doInTransaction(null));
 
-        service = new SavingsGoalService(goalRepository, mock(TransactionRepository.class), users, userSavings, ledger, recorder, tx);
+        service = new SavingsGoalService(goalRepository, mock(TransactionRepository.class), users, accounts, ledger, recorder, tx);
 
         UserModel user = mock(UserModel.class);
         when(user.getStatus()).thenReturn(Datatypes.UserStatus.ACTIVE);
         when(users.findById(userId)).thenReturn(Optional.of(user));
 
         goal = new SavingsGoalModel();
-        goal.setGoalId(goalId);
+        goal.setId(goalId);
         goal.setUserId(userId);
-        goal.setGoalName("Rent fund");
+        goal.setName("Rent fund");
         goal.setCurrencyCode("GHS");
         goal.setSavedAmount(new BigDecimal("50.00"));
         when(goalRepository.findById(goalId)).thenReturn(Optional.of(goal));
@@ -154,7 +155,7 @@ class SavingsGoalServiceTest {
         service.setAutoSave(userId, goalId, new BigDecimal("5"), "WEEKLY");
         assertTrue(goal.isAutoEnabled());
         assertEquals(new BigDecimal("5.00"), goal.getAutoAmount().setScale(2));
-        assertEquals("WEEKLY", goal.getAutoFrequency());
+        assertEquals(Datatypes.AutoSaveFrequency.WEEKLY, goal.getAutoFrequency());
         assertTrue(goal.getAutoNextRun().isAfter(LocalDateTime.now().plusDays(7).minusMinutes(1)));
     }
 
@@ -170,7 +171,7 @@ class SavingsGoalServiceTest {
         assertTrue(goal.getAutoNextRun().isAfter(LocalDateTime.now().plusDays(6)));
         assertEquals(new BigDecimal("55.00"), goal.getSavedAmount());
         ArgumentCaptor<TransactionModel> draft = ArgumentCaptor.forClass(TransactionModel.class);
-        verify(ledger).debitInternal(draft.capture(), any(FiatAccountModel.class), anyString(), anyString(), anyString());
+        verify(ledger).debitInternal(draft.capture(), any(UUID.class), anyString(), anyString(), anyString());
         assertTrue(draft.getValue().getInternalReferenceId().startsWith("SAV-AUTO-"));
 
         // A second pass finds nothing due
@@ -213,7 +214,7 @@ class SavingsGoalServiceTest {
 
         assertEquals(new BigDecimal("50.00"), result.returnedAmount());
         ArgumentCaptor<TransactionModel> draft = ArgumentCaptor.forClass(TransactionModel.class);
-        verify(ledger).creditInternal(draft.capture(), any(FiatAccountModel.class), anyString(), anyString(), anyString());
+        verify(ledger).creditInternal(draft.capture(), any(UUID.class), anyString(), anyString(), anyString());
         assertEquals(new BigDecimal("50.00"), draft.getValue().getAmount());
         assertEquals(Datatypes.TransactionType.SAVINGS_WITHDRAWAL, draft.getValue().getTransactionType());
         verify(goalRepository).delete(goal);
@@ -232,7 +233,7 @@ class SavingsGoalServiceTest {
 
     @Test
     void ifTheWalletCannotTakeTheMoneyBackTheGoalIsKept() {
-        when(ledger.walletAccount(eq(userId), eq("GHS"))).thenThrow(new com.zentrapay.backend.exception.ResourceNotFoundException("no account"));
+        when(accounts.findAccount(eq(userId), eq("GHS"))).thenReturn(Optional.empty());
 
         assertThrows(IllegalArgumentException.class, () -> service.delete(userId, goalId));
 
@@ -245,15 +246,15 @@ class SavingsGoalServiceTest {
     private void enableAutoSave(LocalDateTime nextRun) {
         goal.setAutoEnabled(true);
         goal.setAutoAmount(new BigDecimal("5.00"));
-        goal.setAutoFrequency("WEEKLY");
+        goal.setAutoFrequency(Datatypes.AutoSaveFrequency.WEEKLY);
         goal.setAutoNextRun(nextRun);
     }
 
     private void stubWallet(String balance) {
-        FiatAccountModel account = mock(FiatAccountModel.class);
-        when(account.getStatus()).thenReturn("ACTIVE");
+        AccountsModel account = mock(AccountsModel.class);
+        when(account.getId()).thenReturn(UUID.randomUUID());
         when(account.getBalance()).thenReturn(new BigDecimal(balance));
-        when(ledger.walletAccount(userId, "GHS")).thenReturn(account);
+        when(accounts.findAccount(userId, "GHS")).thenReturn(Optional.of(account));
         when(ledger.debitInternal(any(), any(), anyString(), anyString(), anyString())).thenReturn(new TransactionModel());
     }
 }

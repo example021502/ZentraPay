@@ -1,12 +1,14 @@
 package com.zentrapay.backend.service.schedule.sync;
 
+import com.zentrapay.backend.service.DigitalAccounts.CurrenciesServices;
+import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.service.gateway.GatewayServices;
 import lombok.extern.slf4j.Slf4j;
 import com.zentrapay.backend.entity.BanksModel;
 import com.zentrapay.backend.entity.BillProviderModel;
 import com.zentrapay.backend.entity.MobileMoneyProvidersModel;
 import com.zentrapay.backend.repository.BanksRepository;
 import com.zentrapay.backend.repository.BillProviderRepository;
-import com.zentrapay.backend.repository.MobileMoneyGatewayMappingsRepository;
 import com.zentrapay.backend.repository.MobileMoneyRepository;
 import com.zentrapay.backend.dto.schedules.FlutterwaveBankResponseDTO;
 import com.zentrapay.backend.dto.schedules.FlutterwaveBillCategoryResponseDTO;
@@ -27,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.Locale;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -44,8 +47,8 @@ public class ProviderSyncService {
     private final BanksRepository banksRepository;
     private final BillProviderRepository billProviderRepository;
     private final MobileMoneyRepository mobileMoneyRepository;
-    private final MobileMoneyGatewayMappingsRepository mobileMoneyGatewayMappingsRepository;
-    private final GatewayCountriesRepository gatewayCountriesRepository;
+    private final GatewayServices gatewayServices;
+    private final CurrenciesServices currenciesServices;
 
     // Comment: Injecting our unified gateway mappers
     private final PaystackBankMapper paystackBankMapper;
@@ -115,7 +118,7 @@ public class ProviderSyncService {
                     List<BanksModel> banks = paystackBankMapper.mapToEntities(response.getBody(), countryCode);
                     persistBanks(banks);
                     // Only retire older rows when Paystack really returned a list (an empty one is ignored)
-                    deactivateMissingBanks("paystack", countryCode, banks);
+                    deactivateMissingBanks(Datatypes.Gateway.PAYSTACK, countryCode, banks);
                     log.info("Paystack Banks Response [" + countryCode + "]: Success. Upserted " + banks.size() + " banks.");
                 }
             } catch (Exception e) {
@@ -136,7 +139,7 @@ public class ProviderSyncService {
             if (response.getBody() != null && "success".equalsIgnoreCase(response.getBody().status())) {
                 List<BanksModel> banks = flutterwaveBankMapper.mapToEntities(response.getBody(), countryCode);
                 persistBanks(banks);
-                deactivateMissingBanks("flutterwave", countryCode, banks);
+                deactivateMissingBanks(Datatypes.Gateway.FLUTTERWAVE, countryCode, banks);
                 log.info("Flutterwave Banks Response [" + countryCode + "]: Success. Upserted " + banks.size() + " banks.");
             }
         } catch (Exception e) {
@@ -157,7 +160,7 @@ public class ProviderSyncService {
             if (response.getBody() != null) {
                 List<BanksModel> banks = onafriqBankMapper.mapToEntities(response.getBody(), countryCode);
                 persistBanks(banks);
-                deactivateMissingBanks("onafriq", countryCode, banks);
+                deactivateMissingBanks(Datatypes.Gateway.ONAFRIQ, countryCode, banks);
                 log.info("Onafriq Institutions Response [" + countryCode + "]: Success. Upserted " + banks.size() + " institutions.");
             }
         } catch (Exception e) {
@@ -200,7 +203,7 @@ public class ProviderSyncService {
                 List<BillProviderModel> providers =
                         flutterwaveBillProviderMapper.mapToEntities(response.getBody(), countryCode);
                 persistBillProviders(providers);
-                deactivateMissingBillProviders("flutterwave", countryCode, providers);
+                deactivateMissingBillProviders(Datatypes.Gateway.FLUTTERWAVE, countryCode, providers);
                 log.info("Flutterwave Bill Categories Response [" + countryCode + "]: Success. Upserted "
                         + providers.size() + " bill providers.");
             } else {
@@ -233,7 +236,7 @@ public class ProviderSyncService {
                     && response.getBody().data() != null) {
                 List<MobileMoneyProvidersModel> providers =
                         flutterwaveMobileMoneyMapper.mapToEntities(response.getBody(), countryCode);
-                persistMobileMoneyNetworks(providers, countryCode, "flutterwave");
+                persistMobileMoneyNetworks(providers, countryCode, Datatypes.Gateway.FLUTTERWAVE);
                 log.info("Flutterwave Mobile Money Response [" + countryCode + "]: Success. Upserted "
                         + providers.size() + " networks.");
             } else {
@@ -246,10 +249,10 @@ public class ProviderSyncService {
 
     // Paystack lists its mobile-money operators as "banks" of type mobile_money, per currency
     private void fetchPaystackMobileMoney(String countryCode) {
-        String currency = gatewayCountriesRepository.findFirstByCountryCode(countryCode.toUpperCase())
-                .map(c -> c.getDefaultCurrency())
-                .orElse(null);
-        if (currency == null || currency.isBlank()) {
+        String currency;
+        try {
+            currency = currenciesServices.localCurrency(countryCode);
+        } catch (IllegalArgumentException unsupported) {
             return;
         }
         log.info("Fetching mobile money operators from Paystack for [" + countryCode + "/" + currency + "]...");
@@ -272,13 +275,13 @@ public class ProviderSyncService {
                     .map(item -> {
                         MobileMoneyProvidersModel provider = new MobileMoneyProvidersModel();
                         provider.setName(item.name().trim());
-                        provider.setGlobalCode(item.code().trim());
+                        provider.setCode(item.code().trim());
                         provider.setCountryCode(countryCode.toUpperCase());
                         provider.setActive(Boolean.TRUE);
                         return provider;
                     })
                     .toList();
-            persistMobileMoneyNetworks(providers, countryCode, "paystack");
+            persistMobileMoneyNetworks(providers, countryCode, Datatypes.Gateway.PAYSTACK);
             log.info("Paystack Mobile Money Response [" + countryCode + "]: Success. Upserted "
                     + providers.size() + " networks.");
         } catch (Exception e) {
@@ -286,19 +289,17 @@ public class ProviderSyncService {
         }
     }
 
-    // ============================================================
-    // UPSERT HELPERS — every run is idempotent: rows are matched by
-    // their natural gateway key and updated in place instead of being
-    // duplicated on each scheduled execution.
-    // ============================================================
+    // ------------------------------------------------------------------
+    // Upserts: every run is idempotent. Rows are matched by their gateway key and updated in place.
+    // ------------------------------------------------------------------
 
     private void persistBanks(List<BanksModel> banks) {
         for (BanksModel bank : banks) {
-            banksRepository.findByCodeAndGatewayAndCountryCode(
+            banksRepository.findFirstByCodeIgnoreCaseAndGatewayAndCountryCodeIgnoreCase(
                             bank.getCode(), bank.getGateway(), bank.getCountryCode())
                     .ifPresentOrElse(existing -> {
-                        // Keep the original bank_id; refresh the mutable catalog fields.
-                        existing.setBankName(bank.getBankName());
+                        // The id stays; only the catalogue fields are refreshed
+                        existing.setName(bank.getName());
                         existing.setType(bank.getType());
                         existing.setIban(bank.getIban());
                         existing.setRoutingNumber(bank.getRoutingNumber());
@@ -319,127 +320,95 @@ public class ProviderSyncService {
 
     private void persistBillProviders(List<BillProviderModel> providers) {
         for (BillProviderModel provider : providers) {
-            // biller_code is no longer unique (same biller can come from
-            // several gateways), so match on (biller_code, gateway) first
-            // and only fall back to any row with that biller code.
-            billProviderRepository.findByBillerCodeAndGateway(
-                            provider.getBillerCode(), provider.getGateway())
-                    .or(() -> billProviderRepository
-                            .findByBillerCode(provider.getBillerCode())
-                            .stream()
-                            .findFirst())
+            billProviderRepository.findFirstByCodeAndChannelCodeAndGateway(
+                            provider.getCode(), provider.getChannelCode(), provider.getGateway())
                     .ifPresentOrElse(existing -> {
-                        // Keep the original provider_id; refresh the mutable catalog fields.
-                        existing.setBillerName(provider.getBillerName());
+                        existing.setName(provider.getName());
                         existing.setCategoryCode(provider.getCategoryCode());
                         existing.setCountryCode(provider.getCountryCode());
                         existing.setLogoUrl(provider.getLogoUrl());
-                        existing.setChannelCode(provider.getChannelCode());
                         existing.setIsCrossBorderAllowed(provider.getIsCrossBorderAllowed());
                         existing.setActive(provider.getActive());
                         existing.setFetchRequirement(provider.getFetchRequirement());
-                        existing.setGateway(provider.getGateway());
                         existing.setCustomerParamsSchema(provider.getCustomerParamsSchema());
                         billProviderRepository.save(existing);
                     }, () -> billProviderRepository.save(provider));
         }
     }
 
-    // A network is identified by (code, country): "MTN" exists in several countries. Each gateway adds
-    // its own code for the network in momo_gateway_mappings.
-    private void persistMobileMoneyNetworks(List<MobileMoneyProvidersModel> providers, String countryCode, String gateway) {
-        Set<UUID> seen = new HashSet<>();
-        for (MobileMoneyProvidersModel provider : providers) {
-            MobileMoneyProvidersModel saved = mobileMoneyRepository
-                    .findByGlobalCodeAndCountryCode(provider.getGlobalCode(), provider.getCountryCode())
-                    .map(existing -> {
-                        existing.setName(provider.getName());
-                        existing.setActive(provider.getActive());
-                        return mobileMoneyRepository.save(existing);
-                    })
-                    .orElseGet(() -> mobileMoneyRepository.save(provider));
-
-            saveGatewayMapping(saved, countryCode, gateway, provider.getGlobalCode());
-            seen.add(saved.getProviderId());
-        }
-        deactivateMissingMobileMoney(gateway, countryCode, seen, !providers.isEmpty());
-    }
-
-    private void saveGatewayMapping(MobileMoneyProvidersModel provider, String countryCode, String gateway, String gatewayCode) {
-        Optional<MobileMoneyGatewayMappingsModel> existing = mobileMoneyGatewayMappingsRepository
-                .findByProviderIdAndGateway(provider.getProviderId(), gateway);
-        if (existing.isPresent()) {
-            MobileMoneyGatewayMappingsModel mapping = existing.get();
-            if (!gatewayCode.equals(mapping.getGatewayCode())) {
-                mapping.setGatewayCode(gatewayCode);
-                mobileMoneyGatewayMappingsRepository.save(mapping);
-            }
+    // One row per gateway and network. Rows for the same network share a name, which is how a payout finds
+    // the network's code on the failover gateway.
+    private void persistMobileMoneyNetworks(List<MobileMoneyProvidersModel> providers, String countryCode,
+                                            Datatypes.Gateway gateway) {
+        UUID gatewayId = gatewayServices.idOf(gateway);
+        if (gatewayId == null || providers.isEmpty()) {
             return;
         }
-
-        MobileMoneyGatewayMappingsModel mapping = new MobileMoneyGatewayMappingsModel();
-        mapping.setProviderId(provider.getProviderId());
-        mapping.setGateway(gateway);
-        mapping.setGatewayCode(gatewayCode);
-        mapping.setCountryCode(countryCode.toUpperCase());
-        mobileMoneyGatewayMappingsRepository.save(mapping);
+        List<MobileMoneyProvidersModel> current =
+                mobileMoneyRepository.findByGatewayIdAndCountryCodeIgnoreCase(gatewayId, countryCode);
+        Set<String> listed = new HashSet<>();
+        for (MobileMoneyProvidersModel provider : providers) {
+            // Gateways can list one code several times; only the first becomes a row
+            if (!listed.add(provider.getCode().toUpperCase(Locale.ROOT))) {
+                continue;
+            }
+            MobileMoneyProvidersModel row = current.stream()
+                    .filter(c -> c.getCode().equalsIgnoreCase(provider.getCode()))
+                    .findFirst()
+                    .orElse(null);
+            if (row == null) {
+                mobileMoneyRepository.findFirstByCodeIgnoreCaseAndCountryCodeIgnoreCase(provider.getCode(), countryCode)
+                        .ifPresent(sameNetwork -> provider.setName(sameNetwork.getName()));
+                provider.setCountryCode(countryCode.toUpperCase(Locale.ROOT));
+                provider.setGatewayId(gatewayId);
+                mobileMoneyRepository.save(provider);
+            } else {
+                row.setActive(provider.getActive());
+                mobileMoneyRepository.save(row);
+            }
+        }
+        for (MobileMoneyProvidersModel row : current) {
+            if (Boolean.TRUE.equals(row.getActive()) && !listed.contains(row.getCode().toUpperCase(Locale.ROOT))) {
+                row.setActive(false);
+                mobileMoneyRepository.save(row);
+            }
+        }
     }
 
-    // ============================================================
-    // DEACTIVATION - a gateway that answered successfully but no longer lists a bank / biller / network
-    // switches it off, so users can no longer pick something the gateway cannot pay. Rows are never
-    // deleted (past transactions point at them). An empty answer deactivates nothing: it more likely
-    // means the gateway had a problem than that it dropped every bank.
-    // ============================================================
+    // ------------------------------------------------------------------
+    // A gateway that answered but no longer lists a bank or biller switches it off, so users cannot pick
+    // something it cannot pay. Rows are never deleted (past transactions point at them), and an empty
+    // answer switches nothing off: it more likely means the gateway had a problem.
+    // ------------------------------------------------------------------
 
-    private void deactivateMissingBanks(String gateway, String countryCode, List<BanksModel> fetched) {
+    private void deactivateMissingBanks(Datatypes.Gateway gateway, String countryCode, List<BanksModel> fetched) {
         if (fetched.isEmpty()) {
             return;
         }
         Set<String> codes = new HashSet<>();
         fetched.forEach(b -> codes.add(b.getCode()));
-        for (BanksModel existing : banksRepository.findByGatewayIgnoreCaseAndCountryCodeIgnoreCase(gateway, countryCode)) {
-            if (Boolean.TRUE.equals(existing.getActive()) && !codes.contains(existing.getCode())) {
-                existing.setActive(false);
+        for (BanksModel existing : banksRepository.findByGatewayAndCountryCodeIgnoreCase(gateway, countryCode)) {
+            if (existing.getActive() == Datatypes.AccountStatus.ACTIVE && !codes.contains(existing.getCode())) {
+                existing.setActive(Datatypes.AccountStatus.SUSPENDED);
                 banksRepository.save(existing);
             }
         }
     }
 
-    private void deactivateMissingBillProviders(String gateway, String countryCode, List<BillProviderModel> fetched) {
+    private void deactivateMissingBillProviders(Datatypes.Gateway gateway, String countryCode,
+                                                List<BillProviderModel> fetched) {
         if (fetched.isEmpty()) {
             return;
         }
-        Set<String> codes = new HashSet<>();
-        fetched.forEach(p -> codes.add(p.getBillerCode()));
-        for (BillProviderModel existing : billProviderRepository.findByGatewayIgnoreCaseAndCountryCodeIgnoreCase(gateway, countryCode)) {
-            if (Boolean.TRUE.equals(existing.getActive()) && !codes.contains(existing.getBillerCode())) {
+        Set<String> keys = new HashSet<>();
+        fetched.forEach(p -> keys.add(p.getCode() + "|" + p.getChannelCode()));
+        for (BillProviderModel existing : billProviderRepository.findByGatewayAndCountryCodeIgnoreCase(gateway, countryCode)) {
+            if (Boolean.TRUE.equals(existing.getActive())
+                    && !keys.contains(existing.getCode() + "|" + existing.getChannelCode())) {
                 existing.setActive(false);
                 billProviderRepository.save(existing);
             }
         }
     }
 
-    // A network stays active while at least one other gateway still lists it
-    private void deactivateMissingMobileMoney(String gateway, String countryCode, Set<UUID> seen, boolean gatewayListedAny) {
-        if (!gatewayListedAny) {
-            return;
-        }
-        for (MobileMoneyGatewayMappingsModel mapping : mobileMoneyGatewayMappingsRepository
-                .findByGatewayIgnoreCaseAndCountryCodeIgnoreCase(gateway, countryCode)) {
-            if (seen.contains(mapping.getProviderId())) {
-                continue;
-            }
-            boolean listedElsewhere = mobileMoneyGatewayMappingsRepository.findByProviderId(mapping.getProviderId()).stream()
-                    .anyMatch(m -> !m.getGateway().equalsIgnoreCase(gateway));
-            if (!listedElsewhere) {
-                mobileMoneyRepository.findById(mapping.getProviderId()).ifPresent(provider -> {
-                    if (Boolean.TRUE.equals(provider.getActive())) {
-                        provider.setActive(false);
-                        mobileMoneyRepository.save(provider);
-                    }
-                });
-            }
-        }
-    }
 }

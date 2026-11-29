@@ -15,8 +15,7 @@ public interface InvestmentRepository extends JpaRepository<InvestmentModel, UUI
 
     List<InvestmentModel> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
-    // Selling reads the position WITH a lock so two taps at once cannot pay the proceeds out twice
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT i FROM InvestmentModel i WHERE i.investmentId = :id AND i.userId = :userId")
+    @Query("SELECT i FROM InvestmentModel i WHERE i.id = :id AND i.userId = :userId")
     Optional<InvestmentModel> findOwnedForUpdate(@Param("id") UUID id, @Param("userId") UUID userId);
 }

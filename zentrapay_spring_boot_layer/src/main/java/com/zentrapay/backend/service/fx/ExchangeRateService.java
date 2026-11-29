@@ -7,11 +7,13 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
- * The one place that turns "GHS -> NGN" into a rate and an amount, so payments,
- * remittances and the converter screen can never disagree.
+ * The one place that turns "GHS -> NGN" into a rate and an amount, so the converter and
+ * remittances can never disagree.
  *
  * <p>Rates come from the {@code exchange_rates} table (latest row per pair).
  * A pair is resolved in this order: direct row, inverse of the opposite row,
@@ -25,30 +27,37 @@ public class ExchangeRateService {
 
     private final ExchangeRatesRepository exchangeRatesRepository;
 
-    /** The current rate to multiply a {@code from} amount by to get a {@code to} amount. */
-    public BigDecimal rate(String from, String to) {
+    /**
+     * @param rate        multiply a {@code from} amount by this to get a {@code to} amount
+     * @param rateId      the stored row used; empty when the rate was inverted or went through USD
+     * @param effectiveAt when the rate was published (the older of the two when it went through USD)
+     */
+    public record RateInfo(BigDecimal rate, UUID rateId, LocalDateTime effectiveAt) {
+    }
+
+    public RateInfo current(String from, String to) {
         if (from.equalsIgnoreCase(to)) {
-            return BigDecimal.ONE;
+            return new RateInfo(BigDecimal.ONE, null, null);
         }
-
-        Optional<ExchangeRateModel> direct = latest(from, to);
-        if (direct.isPresent()) {
-            return direct.get().getRate();
+        Optional<RateInfo> pair = pair(from, to);
+        if (pair.isPresent()) {
+            return pair.get();
         }
-
-        Optional<ExchangeRateModel> inverse = latest(to, from);
-        if (inverse.isPresent() && inverse.get().getRate().signum() != 0) {
-            return BigDecimal.ONE.divide(inverse.get().getRate(), 10, RoundingMode.HALF_UP);
-        }
-
-        Optional<ExchangeRateModel> fromToPivot = latest(from, PIVOT);
-        Optional<ExchangeRateModel> pivotToTarget = latest(PIVOT, to);
+        Optional<RateInfo> fromToPivot = pair(from, PIVOT);
+        Optional<RateInfo> pivotToTarget = pair(PIVOT, to);
         if (fromToPivot.isPresent() && pivotToTarget.isPresent()) {
-            return fromToPivot.get().getRate().multiply(pivotToTarget.get().getRate()).setScale(10, RoundingMode.HALF_UP);
+            BigDecimal rate = fromToPivot.get().rate().multiply(pivotToTarget.get().rate())
+                    .setScale(10, RoundingMode.HALF_UP);
+            LocalDateTime first = fromToPivot.get().effectiveAt();
+            LocalDateTime second = pivotToTarget.get().effectiveAt();
+            return new RateInfo(rate, null, first.isBefore(second) ? first : second);
         }
-
         throw new IllegalArgumentException("No exchange rate available for " + from.toUpperCase()
                 + " to " + to.toUpperCase() + " at the moment. Please try again later");
+    }
+
+    public BigDecimal rate(String from, String to) {
+        return current(from, to).rate();
     }
 
     /** Converts an amount, rounded to 2 decimals (money is never kept with more). */
@@ -56,26 +65,17 @@ public class ExchangeRateService {
         return amount.multiply(rate(from, to)).setScale(2, RoundingMode.HALF_UP);
     }
 
-    /**
-     * Checks a rate id sent by the app against the live rate. The app shows the user a
-     * rate before they pay; if it has changed since, the payment must not silently use another one.
-     */
-    public void assertRateStillCurrent(java.util.UUID rateId, String from, String to) {
-        ExchangeRateModel quoted = exchangeRatesRepository.findById(rateId)
-                .orElseThrow(() -> new IllegalArgumentException("Exchange rate not found, please refresh and try again"));
-
-        boolean sameDirection = quoted.getBaseCurrencyCode().equalsIgnoreCase(from) && quoted.getQuoteCurrencyCode().equalsIgnoreCase(to);
-        boolean oppositeDirection = quoted.getBaseCurrencyCode().equalsIgnoreCase(to) && quoted.getQuoteCurrencyCode().equalsIgnoreCase(from);
-        if (!sameDirection && !oppositeDirection) {
-            throw new IllegalArgumentException("The exchange rate does not match the currencies of this payment");
+    // The stored direct rate, or the inverse of the opposite one
+    private Optional<RateInfo> pair(String from, String to) {
+        Optional<ExchangeRateModel> direct = latest(from, to);
+        if (direct.isPresent()) {
+            ExchangeRateModel row = direct.get();
+            return Optional.of(new RateInfo(row.getRate(), row.getId(), row.getEffectiveAt()));
         }
-
-        BigDecimal quotedRate = sameDirection
-                ? quoted.getRate()
-                : BigDecimal.ONE.divide(quoted.getRate(), 10, RoundingMode.HALF_UP);
-        if (quotedRate.compareTo(rate(from, to)) != 0) {
-            throw new IllegalArgumentException("The exchange rate has changed, please refresh and try again");
-        }
+        return latest(to, from)
+                .filter(row -> row.getRate().signum() != 0)
+                .map(row -> new RateInfo(BigDecimal.ONE.divide(row.getRate(), 10, RoundingMode.HALF_UP),
+                        null, row.getEffectiveAt()));
     }
 
     private Optional<ExchangeRateModel> latest(String base, String quote) {

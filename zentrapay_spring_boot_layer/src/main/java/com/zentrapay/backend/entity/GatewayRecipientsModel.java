@@ -17,7 +17,7 @@ import java.util.UUID;
         // Prevent duplicate recipient records for the same user, gateway, currency, and destination account
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_gateway_recipients_user_gateway_currency_account",
-                columnNames = {"user_id", "gateway_id", "currency", "account_identifier"}
+                columnNames = {"user_id", "gateway", "institution_code", "account_identifier", "currency"}
         )
 )
 public class GatewayRecipientsModel {
@@ -33,6 +33,7 @@ public class GatewayRecipientsModel {
     private UUID userId;
 
     // External gateway provider where the recipient is registered
+    @Enumerated(EnumType.STRING)
     @Column(name = "gateway", nullable = false)
     private Datatypes.Gateway gateway;
 

@@ -1,22 +1,20 @@
 package com.zentrapay.backend.dto.user;
 
 import com.zentrapay.backend.service.common.Datatypes;
-import jakarta.persistence.Column;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
-/**
- * Response shape for {@code GET/PATCH /api/users/me} (API contract §1):
- * {@code {userId,firstName,lastName,email,phoneNumber,countryCode,zentag,userType,status,kycTier}}.
- */
+// The profile and identity details of the signed-in user, with where their verification stands
 public record UserProfileDTO(
         LocalDate dateOfBirth,
         String countryCode,
+        String nationalityCountryCode,
+        String identityDocumentType,
+        String identityDocumentNumber,
+        String identityDocumentIssuingCountryCode,
+        LocalDate identityDocumentExpirationDate,
         String addressLine1,
         String addressLine2,
         String cityName,
@@ -26,9 +24,15 @@ public record UserProfileDTO(
         Datatypes.AntiMoneyStatuses antiMoneyLaunderingStatus,
         boolean isPoliticallyExposedPerson,
         Datatypes.UserRiskScoreLevel riskScoreLevel,
-        @CreationTimestamp
+        // pending, submitted, verified or rejected
+        String KYCStatus,
+        boolean hasIdDocumentFront,
+        boolean hasIdDocumentBack,
+        boolean hasSelfie,
+        // Empty once everything needed for a review has been provided
+        List<String> missingRequirements,
+        String kycReviewNote,
         LocalDateTime createdAt,
-        @UpdateTimestamp
         LocalDateTime updatedAt
 ) {
 }

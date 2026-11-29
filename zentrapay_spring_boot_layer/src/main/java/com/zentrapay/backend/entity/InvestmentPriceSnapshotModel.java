@@ -28,14 +28,16 @@ public class InvestmentPriceSnapshotModel {
     @Column(name = "price", nullable = false, precision = 19, scale = 4)
     private BigDecimal price;
 
-    @Column(name = "action", nullable = false)
+    @Enumerated(EnumType.STRING)
+
+    @Column(name = "action", nullable = false, length = 10)
     private ActionType action = ActionType.BUY;
 
     @CreationTimestamp
     @Column(name = "recorded_at", nullable = false, updatable = false)
     private LocalDateTime recordedAt;
 
-    private enum ActionType {
+    public enum ActionType {
         BUY("buy"),
         SELL("sell");
         private final String action;

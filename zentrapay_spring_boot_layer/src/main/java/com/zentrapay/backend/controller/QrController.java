@@ -3,7 +3,6 @@ package com.zentrapay.backend.controller;
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.qr.qrCodeInformationResponseDTO;
 import com.zentrapay.backend.service.qr.qrService;
-import com.zentrapay.backend.dto.wallet.*;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
 import lombok.RequiredArgsConstructor;

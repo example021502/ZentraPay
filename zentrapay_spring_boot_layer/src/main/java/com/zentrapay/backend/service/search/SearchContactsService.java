@@ -4,6 +4,7 @@ import com.zentrapay.backend.entity.BanksModel;
 import com.zentrapay.backend.entity.BillProviderModel;
 import com.zentrapay.backend.entity.MobileMoneyProvidersModel;
 import com.zentrapay.backend.entity.UserModel;
+import java.util.stream.Stream;
 import com.zentrapay.backend.repository.*;
 import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
@@ -73,7 +74,7 @@ public class SearchContactsService {
         int limit = req.limit() > 0 ? req.limit() : 20;
         String query = req.query().trim().toLowerCase();
 //      searching sender details
-        UserModel sender = userRepository.getUserByUserId(userId)
+        UserModel sender = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         String senderCountry = sender.getCountryCode().toLowerCase();
 
@@ -82,7 +83,7 @@ public class SearchContactsService {
         }
 
 //  GETTING ALL THE MATCHED USER ACCOUNTS
-        List<UserSearchDTO> appUsers = userRepository.searchByQueryAndCountryCode(query, senderCountry, sender.getUserId())
+        List<UserSearchDTO> appUsers = userRepository.searchByQueryAndCountryCode(query, senderCountry, sender.getId())
                 .stream()
                 .limit(limit)
                 .toList();
@@ -95,10 +96,9 @@ public class SearchContactsService {
         List<BankSearchDTO> banks = distinctBanks(banksRepository.getMatchedBanks(query, senderCountry)).stream()
                 .limit(limit).toList();
 //  GETTING ALL THE MATCHED MOBILE MONEY NETWORKS
-        List<MobileMoneySearchDTO> mobileMoney = mobileMoneyRepository
+        List<MobileMoneySearchDTO> mobileMoney = distinctNetworks(mobileMoneyRepository
                 .findByCountryCodeIgnoreCaseAndActiveTrueOrderByName(senderCountry).stream()
-                .filter(m -> matches(m, query))
-                .map(SearchContactsService::toMobileMoneySearchDTO)
+                .filter(m -> matches(m, query))).stream()
                 .limit(limit).toList();
 
         return new SearchResponseDTO(appUsers, billProviders, banks, mobileMoney);
@@ -116,15 +116,14 @@ public class SearchContactsService {
         }
 
         List<UserSearchDTO> appUsers = userRepository
-                .searchByQueryOutsideCountry(query, senderCountry, supported, sender.getUserId()).stream()
+                .searchByQueryOutsideCountry(query, senderCountry, supported, sender.getId()).stream()
                 .limit(limit).toList();
         List<BankSearchDTO> banks = distinctBanks(banksRepository.getMatchedBanksOutsideCountry(query, senderCountry, supported)).stream()
                 .limit(limit).toList();
-        List<MobileMoneySearchDTO> mobileMoney = mobileMoneyRepository
+        List<MobileMoneySearchDTO> mobileMoney = distinctNetworks(mobileMoneyRepository
                 .findByCountryCodeNotIgnoreCaseAndActiveTrueOrderByName(senderCountry).stream()
                 .filter(m -> supported.contains(m.getCountryCode().toUpperCase()))
-                .filter(m -> matches(m, query))
-                .map(SearchContactsService::toMobileMoneySearchDTO)
+                .filter(m -> matches(m, query))).stream()
                 .limit(limit).toList();
         return new SearchResponseDTO(appUsers, List.of(), banks, mobileMoney);
     }
@@ -134,36 +133,45 @@ public class SearchContactsService {
         Map<String, BanksModel> byName = new LinkedHashMap<>();
         rows.stream()
                 .sorted(Comparator.comparing((BanksModel b) -> gatewayRank(b.getGateway()))
-                        .thenComparing(b -> b.getBankName() == null ? "" : b.getBankName(), String.CASE_INSENSITIVE_ORDER))
+                        .thenComparing(BanksModel::getName, String.CASE_INSENSITIVE_ORDER))
                 .forEach(b -> byName.putIfAbsent(
-                        (b.getBankName() + "|" + b.getCountryCode()).toLowerCase(), b));
+                        (b.getName() + "|" + b.getCountryCode()).toLowerCase(), b));
         return byName.values().stream()
-                .sorted(Comparator.comparing(b -> b.getBankName() == null ? "" : b.getBankName(), String.CASE_INSENSITIVE_ORDER))
+                .sorted(Comparator.comparing(BanksModel::getName, String.CASE_INSENSITIVE_ORDER))
                 .map(SearchContactsService::toBanksSearchDTO)
                 .toList();
     }
 
-    private static int gatewayRank(String gateway) {
-        if ("paystack".equalsIgnoreCase(gateway)) return 0;
-        if ("flutterwave".equalsIgnoreCase(gateway)) return 1;
+    // Paystack first: it is the gateway national payouts try first
+    private static int gatewayRank(Datatypes.Gateway gateway) {
+        if (gateway == Datatypes.Gateway.PAYSTACK) return 0;
+        if (gateway == Datatypes.Gateway.FLUTTERWAVE) return 1;
         return 2;
+    }
+
+    // Each gateway keeps its own row for a network; the user sees the network once
+    private static List<MobileMoneySearchDTO> distinctNetworks(Stream<MobileMoneyProvidersModel> rows) {
+        Map<String, MobileMoneySearchDTO> byName = new LinkedHashMap<>();
+        rows.forEach(m -> byName.putIfAbsent(
+                (m.getName() + "|" + m.getCountryCode()).toLowerCase(), toMobileMoneySearchDTO(m)));
+        return List.copyOf(byName.values());
     }
 
     private static boolean matches(MobileMoneyProvidersModel m, String query) {
         return m.getName().toLowerCase().contains(query)
-                || m.getGlobalCode().toLowerCase().contains(query)
+                || m.getCode().toLowerCase().contains(query)
                 || m.getCountryCode().toLowerCase().contains(query);
     }
 
     private static MobileMoneySearchDTO toMobileMoneySearchDTO(MobileMoneyProvidersModel m) {
-        return new MobileMoneySearchDTO(m.getProviderId(), m.getName(), m.getGlobalCode(), m.getCountryCode());
+        return new MobileMoneySearchDTO(m.getId(), m.getName(), m.getCode(), m.getCountryCode());
     }
 
     private static BillProviderSearchDTO toBillProviderSearchDTO(BillProviderModel p) {
         return new BillProviderSearchDTO(
-                p.getProviderId(),
-                p.getBillerCode(),
-                p.getBillerName(),
+                p.getId(),
+                p.getCode(),
+                p.getName(),
                 p.getCategoryCode(),
                 p.getCountryCode(),
                 p.getFetchRequirement(),
@@ -172,15 +180,15 @@ public class SearchContactsService {
                 p.getUpdatedAt(),
                 p.getChannelCode(),
                 p.getIsCrossBorderAllowed(),
-                p.getUserType(),
+                null,
                 p.getCreatedAt()
         );
     }
 
     private static BankSearchDTO toBanksSearchDTO(BanksModel b) {
         return new BankSearchDTO(
-                b.getBankId(),
-                b.getBankName(),
+                b.getId(),
+                b.getName(),
                 b.getCode(),
                 b.getCountryCode(),
                 b.getType()
@@ -192,7 +200,7 @@ public class SearchContactsService {
         // Finds ONE contact (app user, bank or bill provider) from a scanned QR / pasted id
         log.info("Looking up a single contact for user {}", userId);
         log.info("=========== EXTRATING CONTACT... ===========");
-        UserModel user = userRepository.getUserByUserId(userId)
+        UserModel user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         log.info("=========== GETTING THE RECEIVER ID AND THE USER TYPE FROM THE QUERY... ===========");
@@ -204,7 +212,7 @@ public class SearchContactsService {
 
         log.info("=========== SEARCHING INTERNAL APP USERS... ===========");
         if (transactionType.equals(Datatypes.TransactionType.P2P_TRANSFER)) {
-            Optional<UserSearchDTO> userContact = userRepository.getContactByQueryAndCountryCode(
+            Optional<UserSearchDTO> userContact = userRepository.getContactByIdAndCountryCode(
                     receiverId,
                     user.getCountryCode().toLowerCase(),
                     Datatypes.UserStatus.ACTIVE
@@ -218,34 +226,18 @@ public class SearchContactsService {
 
         } else {
             log.info("=========== SEARCHING FROM BANKS... ===========");
-            Optional<BankSearchDTO> bank = banksRepository.getContactByQueryAndCountryCode(receiverId, user.getCountryCode().toLowerCase()).map(bnk -> new BankSearchDTO(
-                    bnk.getBankId(),
-                    bnk.getBankName(),
-                    bnk.getCode(),
-                    bnk.getCountryCode(),
-                    bnk.getType()
-            ));
+            Optional<BankSearchDTO> bank = banksRepository.findById(receiverId)
+                    .filter(b -> user.getCountryCode().equalsIgnoreCase(b.getCountryCode()))
+                    .map(SearchContactsService::toBanksSearchDTO);
 
             if (bank.isPresent()) {
                 log.info("=========== BANK FOUND... ===========");
                 return new ContactResponseDTO(bank);
             }
             log.info("=========== SEARCHING IN BILL PROVIDERS... ===========");
-            Optional<BillProviderSearchDTO> billProvider = billProviderRepository.getContactByQueryAndCountryCode(receiverId, user.getCountryCode().toLowerCase()).map(b -> new BillProviderSearchDTO(
-                    b.getProviderId(),
-                    b.getBillerCode(),
-                    b.getBillerName(),
-                    b.getCategoryCode(),
-                    b.getCountryCode(),
-                    b.getFetchRequirement(),
-                    b.getCustomerParamsSchema(),
-                    b.getLogoUrl(),
-                    b.getUpdatedAt(),
-                    b.getChannelCode(),
-                    b.getIsCrossBorderAllowed(),
-                    b.getUserType(),
-                    b.getCreatedAt()
-            ));
+            Optional<BillProviderSearchDTO> billProvider = billProviderRepository.findById(receiverId)
+                    .filter(p -> user.getCountryCode().equalsIgnoreCase(p.getCountryCode()))
+                    .map(SearchContactsService::toBillProviderSearchDTO);
             if (billProvider.isPresent()) {
                 log.info("=========== PROVIDER FOUND... ===========");
                 return new ContactResponseDTO(billProvider);

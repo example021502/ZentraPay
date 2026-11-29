@@ -11,14 +11,7 @@ import org.springframework.stereotype.Service;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Finds a bank in our catalogue and translates it to the code a given gateway uses.
- *
- * <p>Two catalogues exist: {@code banks} (real per-gateway codes, filled by the directory sync) and
- * {@code payment_channels} (the picker list, with our own codes such as GH_GCB). The same bank has
- * a DIFFERENT code on every gateway, so a payout or a name lookup must always use the code of the
- * gateway it is sent to.
- */
+// Finds a bank in our directory and translates it into each gateway's own bank code
 @Service
 @RequiredArgsConstructor
 public class BankCatalogService {
@@ -26,40 +19,35 @@ public class BankCatalogService {
     private final BanksRepository banksRepository;
     private final PaymentChannelRepository paymentChannelRepository;
 
-    /**
-     * Finds the bank the app picked: by id, else by code + country, else (for a picker code
-     * like GH_GCB) through its payment channel name.
-     */
     public Optional<BanksModel> findBank(UUID bankId, String code, String countryCode) {
         if (bankId != null) {
-            Optional<BanksModel> byId = banksRepository.findByBankIdAndActive(bankId, true);
+            Optional<BanksModel> byId = banksRepository.findById(bankId)
+                    .filter(b -> countryCode == null || countryCode.equalsIgnoreCase(b.getCountryCode()));
             if (byId.isPresent()) {
                 return byId;
             }
         }
-        if (code == null || code.isBlank()) {
+        if (code == null || code.isBlank() || countryCode == null) {
             return Optional.empty();
         }
-        Optional<BanksModel> byCode = banksRepository.findFirstByCodeIgnoreCaseAndCountryCodeIgnoreCase(code, countryCode);
+        Optional<BanksModel> byCode =
+                banksRepository.findFirstByCodeIgnoreCaseAndCountryCodeIgnoreCase(code.trim(), countryCode);
         if (byCode.isPresent()) {
             return byCode;
         }
-        Optional<PaymentChannel> channel = paymentChannelRepository.findById(code);
-        return channel.flatMap(c -> banksRepository.findFirstByGatewayIgnoreCaseAndCountryCodeIgnoreCaseAndBankNameIgnoreCase(
+        Optional<PaymentChannel> channel = paymentChannelRepository
+                .findFirstByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(code.trim(), countryCode);
+        return channel.flatMap(c -> banksRepository.findFirstByGatewayAndCountryCodeIgnoreCaseAndNameIgnoreCase(
                 c.getGateway(), c.getCountryCode(), c.getChannelName()));
     }
 
-    /**
-     * The code of this bank on the given gateway: its own code if the catalogue row belongs to that
-     * gateway, otherwise the same bank (matched by name) in that gateway's catalogue.
-     * Returns null when that gateway has no such bank.
-     */
-    public String codeOnGateway(BanksModel bank, Datatypes.Gateway gatewayName, String countryCode) {
-        if (gatewayName.equals(bank.getGateway())) {
+    // The code this gateway uses for the bank, or null if the gateway does not list it
+    public String codeOnGateway(BanksModel bank, Datatypes.Gateway gateway, String countryCode) {
+        if (gateway == bank.getGateway()) {
             return bank.getCode();
         }
         return banksRepository
-                .findFirstByGatewayIgnoreCaseAndCountryCodeIgnoreCaseAndBankNameIgnoreCase(gatewayName, countryCode, bank.getName())
+                .findFirstByGatewayAndCountryCodeIgnoreCaseAndNameIgnoreCase(gateway, countryCode, bank.getName())
                 .map(BanksModel::getCode)
                 .orElse(null);
     }

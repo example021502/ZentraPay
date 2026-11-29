@@ -10,74 +10,44 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+// The same bank is listed once per gateway; it is matched across gateways by its name
 public interface BanksRepository extends JpaRepository<BanksModel, UUID> {
-    @Query("SELECT b FROM BanksModel b WHERE b.bankId IN (:bankIds)")
-    List<BanksModel> getAccountsByBanksIds(@Param("bankIds") List<UUID> bankIds);
 
-    //    ================= GETTING THE BANK ACCOUNT FOR PAYMENT
-    @Query("SELECT b FROM BanksModel b WHERE b.bankId = :bankId AND LOWER(b.bankName) = :bankName AND LOWER(b.code) = :bankCode")
-    Optional<BanksModel> getByBankIdNameAndCode(@Param("bankId") UUID bankId, @Param("bankName") String bankName, @Param("bankCode") String bankCode);
-
-    // Payouts: the picked bank, found by its code
     Optional<BanksModel> findFirstByCodeIgnoreCaseAndCountryCodeIgnoreCase(String code, String countryCode);
 
-    // Payouts: the same bank in another gateway's catalogue, found by name
-    Optional<BanksModel> findFirstByGatewayIgnoreCaseAndCountryCodeIgnoreCaseAndBankNameIgnoreCase(Datatypes.Gateway gateway, String countryCode, String bankName);
+    Optional<BanksModel> findFirstByCodeIgnoreCaseAndGatewayAndCountryCodeIgnoreCase(
+            String code, Datatypes.Gateway gateway, String countryCode);
 
-    // ZBank link: best-effort match of an AfriLink institution name into the payout catalogue
-    Optional<BanksModel> findFirstByBankNameIgnoreCase(String bankName);
+    Optional<BanksModel> findFirstByGatewayAndCountryCodeIgnoreCaseAndNameIgnoreCase(
+            Datatypes.Gateway gateway, String countryCode, String name);
 
-    // Used by the provider sync job to upsert rather than duplicate rows on
-    // every scheduled run.
-    Optional<BanksModel> findByCodeAndGatewayAndCountryCode(String code, String gateway, String countryCode);
+    Optional<BanksModel> findFirstByNameIgnoreCase(String name);
 
-    Optional<BanksModel> findByBankIdAndActive(@Param("bankId") UUID bankId, @Param("active") boolean active);
+    List<BanksModel> findByGatewayAndCountryCodeIgnoreCase(Datatypes.Gateway gateway, String countryCode);
 
-    // Searches funding sources by query while ensuring it only returns sources belonging to the user
-    @Query("""
-            SELECT b FROM BanksModel b
-            WHERE (
-                LOWER(b.bankName) LIKE LOWER(CONCAT('%', :query, '%'))
-                OR LOWER(b.countryCode) LIKE CONCAT('%', :query, '%')
-                OR LOWER(b.gateway) LIKE CONCAT('%', :query, '%')
-                OR LOWER(b.code) LIKE CONCAT('%', :query, '%')
-            )
-            AND LOWER(b.countryCode) = :countryCode AND b.active = true
-            """)
-    List<BanksModel> getMatchedBanks(
-            @Param("query") String query,
-            @Param("countryCode") String countryCode
-    );
+    List<BanksModel> findByCountryCodeIgnoreCaseOrderByName(String countryCode);
 
     @Query("""
             SELECT b FROM BanksModel b
-            WHERE b.bankId = :receiverId
-            AND b.active = true
-            AND LOWER(b.countryCode)= :countryCode
+            WHERE (LOWER(b.name) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(b.code) LIKE LOWER(CONCAT('%', :query, '%')))
+              AND UPPER(b.countryCode) = UPPER(:countryCode)
+              AND b.active = com.zentrapay.backend.service.common.Datatypes.AccountStatus.ACTIVE
+            ORDER BY b.name
             """)
-    Optional<BanksModel> getContactByQueryAndCountryCode(
-            @Param("receiverId") UUID receiverId,
-            @Param("countryCode") String countryCode
-    );
+    List<BanksModel> getMatchedBanks(@Param("query") String query, @Param("countryCode") String countryCode);
 
-    // Provider sync: every bank a gateway holds for a country
-    List<BanksModel> findByGatewayIgnoreCaseAndCountryCodeIgnoreCase(String gateway, String countryCode);
-
-    // ZRemit: banks in OTHER countries that we support (cross-border recipients)
     @Query("""
             SELECT b FROM BanksModel b
-            WHERE (
-                LOWER(b.bankName) LIKE LOWER(CONCAT('%', :query, '%'))
-                OR LOWER(b.countryCode) LIKE CONCAT('%', :query, '%')
-                OR LOWER(b.code) LIKE CONCAT('%', :query, '%')
-            )
-            AND LOWER(b.countryCode) <> :countryCode
-            AND UPPER(b.countryCode) IN (:supportedCountries)
-            AND b.active = true
+            WHERE (LOWER(b.name) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(b.countryCode) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(b.code) LIKE LOWER(CONCAT('%', :query, '%')))
+              AND UPPER(b.countryCode) <> UPPER(:countryCode)
+              AND UPPER(b.countryCode) IN :supportedCountries
+              AND b.active = com.zentrapay.backend.service.common.Datatypes.AccountStatus.ACTIVE
+            ORDER BY b.name
             """)
-    List<BanksModel> getMatchedBanksOutsideCountry(
-            @Param("query") String query,
-            @Param("countryCode") String countryCode,
-            @Param("supportedCountries") List<String> supportedCountries
-    );
+    List<BanksModel> getMatchedBanksOutsideCountry(@Param("query") String query,
+                                                   @Param("countryCode") String countryCode,
+                                                   @Param("supportedCountries") List<String> supportedCountries);
 }

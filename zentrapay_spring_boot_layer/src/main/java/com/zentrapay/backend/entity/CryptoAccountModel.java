@@ -30,8 +30,23 @@ public class CryptoAccountModel {
     @Column(name = "user_id", nullable = false, length = 20)
     private UUID userId;
 
-    @Column(name = "network", length = 30)
-    private String network;
+    @Column(name = "label")
+    private String label;
+
+    @Column(name = "provider")
+    private String provider;
+
+    @Column(name = "provider_wallet_id")
+    private String providerWalletId;
+
+    @Column(name = "network_name", length = 30)
+    private String networkName;
+
+    @Column(name = "networkCode", length = 30)
+    private String networkCode;
+
+    @Column(name = "chain_id", length = 30)
+    private String chainId;
 
     @Column(name = "address", nullable = false, unique = true, length = 120)
     private String address;
@@ -43,8 +58,9 @@ public class CryptoAccountModel {
     private String currencyCode;
 
     @Column(name = "is_default", nullable = false)
-    private Boolean isDefault;
+    private boolean isDefault;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     private Datatypes.AccountStatus status = Datatypes.AccountStatus.ACTIVE;
 

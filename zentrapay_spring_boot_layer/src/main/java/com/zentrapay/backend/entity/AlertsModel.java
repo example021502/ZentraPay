@@ -31,6 +31,7 @@ public class AlertsModel {
     @Column(name = "message", nullable = false)
     private String message;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Datatypes.AlertLevel severity = Datatypes.AlertLevel.LOW; // LOW, MEDIUM, HIGH, CRITICAL
 

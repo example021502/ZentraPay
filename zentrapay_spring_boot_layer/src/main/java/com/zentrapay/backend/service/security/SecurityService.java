@@ -6,6 +6,7 @@ import com.zentrapay.backend.repository.FraudAlertRepository;
 import com.zentrapay.backend.repository.LoginHistoryRepository;
 import com.zentrapay.backend.repository.SecuritySettingsRepository;
 import lombok.RequiredArgsConstructor;
+import com.zentrapay.backend.service.common.Datatypes;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,7 +23,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class SecurityService {
 
-    private static final Set<String> BIOMETRIC_TYPES = Set.of("FINGERPRINT", "FACE", "IRIS");
+
     private static final Set<String> TWO_FACTOR_METHODS = Set.of("SMS", "EMAIL", "AUTHENTICATOR");
 
     private final SecuritySettingsRepository settingsRepository;
@@ -40,7 +41,7 @@ public class SecurityService {
         SecuritySettingsModel settings = settingsFor(userId);
         settings.setBiometricEnabled(request.enabled());
         if (request.enabled()) {
-            settings.setBiometricType(oneOf(request.type(), BIOMETRIC_TYPES, "FINGERPRINT"));
+            settings.setBiometricType(biometricType(request.type()));
         }
         return toDTO(settingsRepository.save(settings));
     }
@@ -82,7 +83,7 @@ public class SecurityService {
     public List<LoginHistoryDTO> loginHistory(UUID userId) {
         return loginHistoryRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .limit(50)
-                .map(h -> new LoginHistoryDTO(h.getLoginId(), h.getIpAddress(), h.getDeviceInfo(),
+                .map(h -> new LoginHistoryDTO(h.getId(), h.getIpAddress(), h.getDeviceInfo(),
                         h.getLocation(), h.isSuccess(), h.getCreatedAt()))
                 .toList();
     }
@@ -90,8 +91,8 @@ public class SecurityService {
     @Transactional(readOnly = true)
     public List<FraudAlertDTO> fraudAlerts(UUID userId) {
         return fraudAlertRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
-                .map(a -> new FraudAlertDTO(a.getAlertId(), a.getAlertType(), a.getMessage(),
-                        a.getSeverity(), a.isResolved(), a.getCreatedAt()))
+                .map(a -> new FraudAlertDTO(a.getId(), a.getName(), a.getMessage(),
+                        a.getSeverity() == null ? null : a.getSeverity().name(), a.isResolved(), a.getCreatedAt()))
                 .toList();
     }
 
@@ -103,6 +104,18 @@ public class SecurityService {
         });
     }
 
+    // An unknown or missing type is stored as a fingerprint
+    private static Datatypes.BiometricType biometricType(String value) {
+        if (value != null) {
+            for (Datatypes.BiometricType type : Datatypes.BiometricType.values()) {
+                if (type.name().equalsIgnoreCase(value.trim())) {
+                    return type;
+                }
+            }
+        }
+        return Datatypes.BiometricType.FINGERPRINT;
+    }
+
     private static String oneOf(String value, Set<String> allowed, String fallback) {
         if (value == null) {
             return fallback;
@@ -112,7 +125,8 @@ public class SecurityService {
     }
 
     private static SecuritySettingsDTO toDTO(SecuritySettingsModel s) {
-        return new SecuritySettingsDTO(s.isBiometricEnabled(), s.getBiometricType(), s.isTwoFactorEnabled(),
+        return new SecuritySettingsDTO(s.isBiometricEnabled(),
+                s.getBiometricType() == null ? null : s.getBiometricType().name(), s.isTwoFactorEnabled(),
                 s.getTwoFactorMethod(), s.isFraudProtectionEnabled(), s.isDarkMode(),
                 s.isPushNotificationsEnabled(), s.isTransactionAlertsEnabled());
     }

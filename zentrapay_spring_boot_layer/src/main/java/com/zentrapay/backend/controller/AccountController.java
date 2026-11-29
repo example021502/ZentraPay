@@ -1,7 +1,7 @@
 package com.zentrapay.backend.controller;
 
 import com.zentrapay.backend.dto.common.ApiResponse;
-import com.zentrapay.backend.dto.wallet.*;
+import com.zentrapay.backend.dto.accounts.*;
 import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
@@ -25,31 +25,41 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/accounts")
 @RequiredArgsConstructor
-public class DigitalAccountController {
+public class AccountController {
 
     private final AccountsServices accountsServices;
 
-    @GetMapping("/balances")
-    public ResponseEntity<ApiResponse<AccountsBalancesResponseDTO>> getAccountsBalances(@CurrentUser AuthenticatedUser user) {
-        AccountsBalancesResponseDTO balances = accountsServices.getAccounts(user.getUserId());
+    @GetMapping("/all")
+    public ResponseEntity<ApiResponse<AccountsResponse>> getAccountsBalances(@CurrentUser AuthenticatedUser user) {
+        AccountsResponse balances = accountsServices.all(user.getUserId());
         return ResponseEntity.ok(ApiResponse.success(balances, "Accounts retrieved"));
     }
 
     @PostMapping("/new/fiat")
-    public ResponseEntity<ApiResponse<FiatDigitalAccountDTO>> createFiatWallet(
+    public ResponseEntity<ApiResponse<FiatAccounts>> newAccount(
             @CurrentUser AuthenticatedUser user,
-            @Valid @RequestBody CreateFiatAccountRequest request) {
-        FiatDigitalAccountDTO account = accountsServices.createFiatAccount(
+            @Valid @RequestBody NewFiatAccountRequest request) {
+        FiatAccounts account = accountsServices.newFiatAccount(
+                user.getUserId(),
+                request);
+        return ResponseEntity.ok(ApiResponse.success(account, "Account created!"));
+    }
+
+    @PostMapping("/new/crypto")
+    public ResponseEntity<ApiResponse<CryptoAccounts>> newAccount(
+            @CurrentUser AuthenticatedUser user,
+            @Valid @RequestBody NewCryptoAccountRequest request) {
+        CryptoAccounts account = accountsServices.newCryptoAccount(
                 user.getUserId(),
                 request);
         return ResponseEntity.ok(ApiResponse.success(account, "Account created!"));
     }
 
     @PostMapping("/supportedCurrencies")
-    public ResponseEntity<ApiResponse<List<SupportedCurrencyDTO>>> getSupportedCurrencies(
+    public ResponseEntity<ApiResponse<List<SupportedCurrencies>>> getSupportedCurrencies(
             @CurrentUser AuthenticatedUser user
     ) {
-        List<SupportedCurrencyDTO> currencies = accountsServices.getSupportedCurrencies(user.getUserId());
+        List<SupportedCurrencies> currencies = accountsServices.getSupportedCurrencies(user.getUserId());
         return ResponseEntity.ok(ApiResponse.success(currencies, "Supported currencies retrieved"));
     }
 }

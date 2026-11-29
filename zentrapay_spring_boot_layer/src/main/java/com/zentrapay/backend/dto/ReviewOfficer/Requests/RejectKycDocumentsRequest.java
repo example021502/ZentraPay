@@ -1,17 +1,7 @@
 package com.zentrapay.backend.dto.ReviewOfficer.Requests;
 
-import com.zentrapay.backend.entity.KYCDocumentModel;
-import com.zentrapay.backend.entity.UserModel;
-import com.zentrapay.backend.entity.UserProfileModel;
-
-
-/**
- * Request / response shapes of the verification officer's review API ({@code /api/kyc/review}).
- */
+// The reason is shown to the user, so they know what to fix
 public record RejectKycDocumentsRequest(
-        UserModel user,
-        UserProfileModel profile,
-        KYCDocumentModel document,
         String note
 ) {
 }

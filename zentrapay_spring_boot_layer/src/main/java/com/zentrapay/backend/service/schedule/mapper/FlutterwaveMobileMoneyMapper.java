@@ -29,7 +29,7 @@ public class FlutterwaveMobileMoneyMapper {
                 .map(item -> {
                     MobileMoneyProvidersModel provider = new MobileMoneyProvidersModel();
                     provider.setName(firstNonBlank(item.billerName(), item.name(), item.shortName()));
-                    provider.setGlobalCode(item.billerCode());
+                    provider.setCode(item.billerCode().trim());
                     provider.setCountryCode(firstNonBlank(item.country(), countryCode));
                     provider.setActive(Boolean.TRUE);
                     return provider;

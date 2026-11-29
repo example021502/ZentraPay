@@ -1,6 +1,6 @@
 package com.zentrapay.backend.controller;
 
-import com.zentrapay.backend.dto.wallet.SourceDTO;
+import com.zentrapay.backend.dto.accounts.SourceDTO;
 import com.zentrapay.backend.service.common.Datatypes;
 import com.zentrapay.backend.dto.zgrow.*;
 import com.zentrapay.backend.service.zgrow.ZGrowServices;
@@ -123,7 +123,7 @@ public class ZGrowController {
     public ResponseEntity<ApiResponse<UserChallengesResponseDTO>> enroll(
             @CurrentUser AuthenticatedUser user,
             @Valid @RequestBody EnrollChallengeRequestDTO request) {
-        UserChallengesResponseDTO enrollment = zGrowServices.enroll(user.getUserId(), request.challengeId());
+        UserChallengesResponseDTO enrollment = zGrowServices.enroll(user.getUserId(), request.challengeId(), request.targetAmount());
         return ResponseEntity.ok(ApiResponse.success(enrollment, "Challenge enrolled"));
     }
 
@@ -133,8 +133,7 @@ public class ZGrowController {
             @PathVariable UUID userChallengeId,
             @Valid @RequestBody LogProgressRequestDTO request) {
         UserChallengesResponseDTO updated = zGrowServices.logProgress(
-                user.getUserId(), user.getCountryCode(), userChallengeId, request.amount(),
-                request.transactionReference(), request.notes());
+                user.getUserId(), userChallengeId, request.amount());
         return ResponseEntity.ok(ApiResponse.success(updated, "Progress logged"));
     }
 

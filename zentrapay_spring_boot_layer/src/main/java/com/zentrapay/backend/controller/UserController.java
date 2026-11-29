@@ -45,21 +45,6 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success(userData, "Logged in"));
     }
 
-    // Comment: Utility method to resolve client IP considering proxies and load balancers
-    private String getClientIpAddress(HttpServletRequest request) {
-        String xForwardedForHeader = request.getHeader("X-Forwarded-For");
-        if (xForwardedForHeader != null && !xForwardedForHeader.isEmpty()) {
-            return xForwardedForHeader.split(",")[0].trim();
-        }
-
-        String xRealIpHeader = request.getHeader("X-Real-IP");
-        if (xRealIpHeader != null && !xRealIpHeader.isEmpty()) {
-            return xRealIpHeader.trim();
-        }
-
-        return request.getRemoteAddr();
-    }
-
     // New token for an expired (but correctly signed) one - this path is public in SecurityConfig
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<usersAuthResponse>> refresh(
@@ -96,11 +81,19 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success(info, "Profile retrieved"));
     }
 
-    @PatchMapping({"/update"})
+    @PatchMapping({"/me", "/update"})
     public ResponseEntity<ApiResponse<UserDTO>> updateMe(@CurrentUser AuthenticatedUser user,
-                                                         @RequestBody UserProfileUpdateRequest request) {
+                                                         @Valid @RequestBody UserProfileUpdateRequest request) {
         UserDTO updated = userService.updateMe(user.getUserId(), request);
         return ResponseEntity.ok(ApiResponse.success(updated, "Profile updated"));
+    }
+
+    // Saves profile and identity details; they are queued for review once complete
+    @PutMapping("/me/profile")
+    public ResponseEntity<ApiResponse<UserProfileDTO>> saveKycProfile(
+            @CurrentUser AuthenticatedUser user, @Valid @RequestBody UserProfileUpdateRequest request) {
+        userService.updateMe(user.getUserId(), request);
+        return ResponseEntity.ok(ApiResponse.success(userService.getKycProfile(user.getUserId()), "Profile saved"));
     }
 
     @GetMapping("/me/profile")

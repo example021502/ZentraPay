@@ -21,7 +21,7 @@ import java.util.UUID;
 @Table(
         name = "ledger_entries",
         indexes = {
-                @Index(name = "idx_ledger_account_created", columnList = "account_id, created_at DESC"),
+                @Index(name = "idx_ledger_account_created", columnList = "account_reference, created_at DESC"),
                 @Index(name = "idx_ledger_transaction", columnList = "transaction_id")
         }
 )

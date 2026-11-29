@@ -1,6 +1,5 @@
 package com.zentrapay.backend.service.gateway;
 
-import com.zentrapay.backend.dto.gateway.OnAfriqBillPaymentResponseDTO;
 import com.zentrapay.backend.dto.gateway.OnAfriqTransferResponseDTO;
 import com.zentrapay.backend.exception.PaymentGatewayException;
 import lombok.RequiredArgsConstructor;
@@ -44,7 +43,7 @@ public class OnafriqServices {
     private String recipientsPath;
     @Value("${onafriq.paths.transfers:/transfers}")
     private String transfersPath;
-    @Value("${onafriq.webhooks-url}")
+    @Value("${onafriq.webhooks-url:}")
     String webhookUrl;
 
     /**
@@ -126,28 +125,6 @@ public class OnafriqServices {
     /**
      * Making a bill payment via Onafriq
      */
-    public OnAfriqBillPaymentResponseDTO payBill(
-            String transactionRef,
-            BigDecimal amount,
-            String currencyCode,
-            String countryCode,
-            String billerCode,
-            String accountNumber,
-            String recipientPhone
-    ) {
-        requireConfigured();
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("transaction_reference", transactionRef);
-        body.put("amount", amount);
-        body.put("currency", currencyCode);
-        body.put("countryCode", countryCode);
-        body.put("billerCode", billerCode);
-        body.put("accountNumber", accountNumber);
-        body.put("recipient_phone", recipientPhone);
-        body.put("callback_url", webhookUrl);
-
-        return http.post(GATEWAY, baseUrl + transfersPath, secretKey, body, OnAfriqBillPaymentResponseDTO.class);
-    }
 
     // Reads data.id from the common {status, message, data} envelope, or fails with the gateway's message
     private String idFrom(JsonNode response, String what) {

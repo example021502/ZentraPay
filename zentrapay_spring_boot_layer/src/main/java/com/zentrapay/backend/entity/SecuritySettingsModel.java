@@ -30,6 +30,7 @@ public class SecuritySettingsModel {
     @Column(name = "biometric_enabled", nullable = false)
     private boolean biometricEnabled = false;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "biometric_type", length = 20)
     private Datatypes.BiometricType biometricType;
 

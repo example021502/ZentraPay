@@ -11,6 +11,8 @@ import com.zentrapay.backend.repository.InvestmentPriceSnapshotRepository;
 import com.zentrapay.backend.repository.InvestmentRepository;
 import com.zentrapay.backend.repository.UserRepository;
 import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.entity.AccountsModel;
+import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
 import com.zentrapay.backend.service.payment.LedgerOperations;
 import com.zentrapay.backend.service.payment.TransactionRecorder;
 import lombok.RequiredArgsConstructor;
@@ -43,13 +45,14 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class InvestmentService {
 
-    private static final Set<String> TYPES = Set.of("STOCK", "ETF", "COMMODITY", "CRYPTO", "OTHER");
+    private static final Set<String> TYPES = Set.of("STOCK", "ETF", "COMMODITY", "CRYPTO", "OTHERS");
     private static final BigDecimal MAX_COST = new BigDecimal("1000000000");
 
     private final InvestmentRepository investmentRepository;
     private final InvestmentPriceSnapshotRepository snapshotRepository;
     private final UserRepository userRepository;
     private final LedgerOperations ledgerOperations;
+    private final AccountsServices accountsServices;
     private final TransactionRecorder transactionRecorder;
     private final TransactionTemplate tx;
 
@@ -70,7 +73,8 @@ public class InvestmentService {
      */
     public InvestmentDTO invest(UUID userId, InvestRequest req) {
         UserModel user = activeUser(userId);
-        String type = req.investmentType().trim().toUpperCase();
+        String requested = req.investmentType().trim().toUpperCase();
+        String type = "OTHER".equals(requested) ? "OTHERS" : requested;
         if (!TYPES.contains(type)) {
             throw new IllegalArgumentException("Unknown investment type");
         }
@@ -100,21 +104,17 @@ public class InvestmentService {
                 "Invested in " + name, null);
         try {
             InvestmentModel result = tx.execute(status -> {
-                FiatAccountModel account = requireAccount(userId, currency);
-                if (!"ACTIVE".equalsIgnoreCase(account.getStatus())) {
-                    throw new IllegalArgumentException("Your " + currency + " account is " + account.getStatus() + " at the moment");
-                }
-                if (account.getBalance().compareTo(cost) < 0) {
-                    throw new IllegalArgumentException("Insufficient balance. Please top up your " + currency + " account first");
-                }
-                TransactionModel txn = ledgerOperations.debitInternal(attempt, account,
+                AccountsModel account = requireAccount(userId, currency);
+                accountsServices.requireActive(account);
+                accountsServices.checkBalance(userId, currency, cost);
+                TransactionModel txn = ledgerOperations.debitInternal(attempt, account.getId(),
                         "Invested in " + name, "Investment bought",
                         currency + " " + cost.toPlainString() + " was invested in " + name + ".");
 
                 InvestmentModel position = new InvestmentModel();
                 position.setUserId(userId);
                 position.setName(name);
-                position.setInvestmentType(type);
+                position.setType(Datatypes.InvestmentType.valueOf(type));
                 position.setSymbol(symbol);
                 position.setQuantity(quantity);
                 position.setBuyPrice(price);
@@ -122,10 +122,10 @@ public class InvestmentService {
                 position = investmentRepository.save(position);
 
                 InvestmentPriceSnapshotModel snapshot = new InvestmentPriceSnapshotModel();
-                snapshot.setInvestmentId(position.getInvestmentId());
+                snapshot.setInvestmentId(position.getId());
                 snapshot.setPrice(price);
                 snapshotRepository.save(snapshot);
-                log.info("ZInvest: user {} bought {} x {} {} (txn {})", userId, quantity, name, currency, txn.getTransactionId());
+                log.info("ZInvest: user {} bought {} x {} {} (txn {})", userId, quantity, name, currency, txn.getId());
                 return position;
             });
             return toDto(result);
@@ -150,20 +150,22 @@ public class InvestmentService {
             InvestmentModel result = tx.execute(status -> {
                 InvestmentModel position = investmentRepository.findOwnedForUpdate(investmentId, userId)
                         .orElseThrow(() -> new ResourceNotFoundException("Investment not found"));
-                if (!"ACTIVE".equals(position.getStatus())) {
+                if (position.getStatus() != Datatypes.InvestmentStatus.ACTIVE) {
                     throw new IllegalArgumentException("This investment has already been sold");
                 }
                 // Re-priced inside the lock: the amount paid out is the value of the position as it is right now
                 BigDecimal amount = valueOf(position);
                 attempt.setAmount(amount);
                 attempt.setDestinationAmount(amount);
-                FiatAccountModel account = requireAccount(userId, position.getCurrencyCode());
-                TransactionModel txn = ledgerOperations.creditInternal(attempt, account,
+                AccountsModel account = requireAccount(userId, position.getCurrencyCode());
+                TransactionModel txn = ledgerOperations.creditInternal(attempt, account.getId(),
                         "Sold " + position.getName(), "Investment sold",
-                        position.getCurrencyCode() + " " + amount.toPlainString() + " from selling " + position.getName() + " is in your wallet.");
-                position.setStatus("CLOSED");
+                        position.getCurrencyCode() + " " + amount.toPlainString() + " from selling " + position.getName() + " is in your account.");
+                position.setSellPrice(currentPrice(position));
+                position.setSellCurrencyCode(position.getCurrencyCode());
+                position.setStatus(Datatypes.InvestmentStatus.CLOSED);
                 investmentRepository.save(position);
-                log.info("ZInvest: user {} sold {} for {} {} (txn {})", userId, position.getName(), amount, position.getCurrencyCode(), txn.getTransactionId());
+                log.info("ZInvest: user {} sold {} for {} {} (txn {})", userId, position.getName(), amount, position.getCurrencyCode(), txn.getId());
                 return position;
             });
             return toDto(result);
@@ -177,7 +179,7 @@ public class InvestmentService {
 
     // Current price: the newest snapshot, or the buy price when nothing was recorded
     private BigDecimal currentPrice(InvestmentModel i) {
-        return snapshotRepository.findFirstByInvestmentIdOrderByRecordedAtDesc(i.getInvestmentId())
+        return snapshotRepository.findFirstByInvestmentIdOrderByRecordedAtDesc(i.getId())
                 .map(InvestmentPriceSnapshotModel::getPrice).orElse(i.getBuyPrice());
     }
 
@@ -191,6 +193,7 @@ public class InvestmentService {
         boolean buy = type == Datatypes.TransactionType.INVESTMENT_BUY;
         TransactionModel t = new TransactionModel();
         t.setInternalReferenceId("INV-" + UUID.randomUUID());
+        t.setIdempotencyKey("inv:" + UUID.randomUUID());
         t.setTransactionType(type);
         t.setAmount(amount);
         t.setSourceCurrencyCode(currency);
@@ -200,13 +203,13 @@ public class InvestmentService {
         t.setDestinationIdentifier(investmentId == null ? null : investmentId.toString());
         String userName = user.getFirstName() + " " + user.getLastName();
         if (buy) {
-            t.setSenderId(user.getUserId());
+            t.setSenderId(user.getId());
             t.setSenderName(userName);
             t.setSenderEmail(user.getEmail());
             t.setSenderPhoneNumber(user.getPhoneNumber());
             t.setReceiverName("ZInvest");
         } else {
-            t.setReceiverId(user.getUserId());
+            t.setReceiverId(user.getId());
             t.setReceiverName(userName);
             t.setReceiverEmail(user.getEmail());
             t.setReceiverPhoneNumber(user.getPhoneNumber());
@@ -215,12 +218,9 @@ public class InvestmentService {
         return t;
     }
 
-    private FiatAccountModel requireAccount(UUID userId, String currency) {
-        try {
-            return ledgerOperations.walletAccount(userId, currency);
-        } catch (ResourceNotFoundException e) {
-            throw new IllegalArgumentException("You do not have a " + currency + " account yet. Please create one first.");
-        }
+    private AccountsModel requireAccount(UUID userId, String currency) {
+        return accountsServices.findAccount(userId, currency).orElseThrow(() -> new IllegalArgumentException(
+                "You do not have a " + currency + " account yet. Please create one first."));
     }
 
     private UserModel activeUser(UUID userId) {
@@ -237,6 +237,6 @@ public class InvestmentService {
 
     private InvestmentDTO toDto(InvestmentModel i) {
         return new InvestmentDTO(i.getId(), i.getName(), i.getType(), i.getSymbol(), i.getQuantity(),
-                i.getBuyPrice(), currentPrice(i), i.getCurrencyCode(), i.getStatus());
+                i.getBuyPrice(), currentPrice(i), i.getCurrencyCode(), i.getStatus().name());
     }
 }

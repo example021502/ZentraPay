@@ -82,6 +82,7 @@ public class SavingsGoalModel {
     private BigDecimal autoAmount;
 
     // Recurrence cadence for auto-save (DAILY, WEEKLY, MONTHLY).
+    @Enumerated(EnumType.STRING)
     @Column(name = "auto_frequency")
     private Datatypes.AutoSaveFrequency autoFrequency = Datatypes.AutoSaveFrequency.DAILY;
 

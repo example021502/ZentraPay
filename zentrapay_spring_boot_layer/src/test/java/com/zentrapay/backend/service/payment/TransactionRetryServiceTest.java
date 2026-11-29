@@ -2,12 +2,15 @@ package com.zentrapay.backend.service.payment;
 
 import com.zentrapay.backend.dto.payment.RetryDTOs.RetryCheckDTO;
 import com.zentrapay.backend.dto.payment.TransactionRequest;
+import com.zentrapay.backend.entity.AccountsModel;
 import com.zentrapay.backend.entity.TransactionModel;
 import com.zentrapay.backend.entity.UserModel;
 import com.zentrapay.backend.exception.ResourceNotFoundException;
 import com.zentrapay.backend.repository.TransactionRepository;
 import com.zentrapay.backend.repository.UserRepository;
 import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
+import com.zentrapay.backend.service.transaction.TransactionsServices;
 import com.zentrapay.backend.service.user.PinService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -45,6 +47,8 @@ class TransactionRetryServiceTest {
     private UserRepository users;
     private PaymentServices payments;
     private PinService pins;
+    private TransactionsServices history;
+    private AccountsServices accounts;
     private TransactionRetryService service;
     private UserModel sender;
     private UserModel receiver;
@@ -56,12 +60,14 @@ class TransactionRetryServiceTest {
         users = mock(UserRepository.class);
         payments = mock(PaymentServices.class);
         pins = mock(PinService.class);
-        service = new TransactionRetryService(transactions, users, payments, pins);
+        history = mock(TransactionsServices.class);
+        accounts = mock(AccountsServices.class);
+        service = new TransactionRetryService(transactions, users, history, accounts, payments, pins);
 
         sender = user(senderId, "Ama", Datatypes.UserStatus.ACTIVE);
         receiver = user(receiverId, "Kofi", Datatypes.UserStatus.ACTIVE);
         failed = new TransactionModel();
-        failed.setTransactionId(failedId);
+        failed.setId(failedId);
         failed.setInternalReferenceId("REF-1");
         failed.setSenderId(senderId);
         failed.setReceiverId(receiverId);
@@ -75,15 +81,17 @@ class TransactionRetryServiceTest {
         failed.setStatus(Datatypes.TransactionStatus.FAILED);
 
         when(transactions.findById(failedId)).thenReturn(Optional.of(failed));
-        when(transactions.findByInternalReferenceId(anyString())).thenReturn(Optional.empty());
+        when(history.findByIdempotencyKey(any(), anyString())).thenReturn(Optional.empty());
         when(users.findById(senderId)).thenReturn(Optional.of(sender));
         when(users.findById(receiverId)).thenReturn(Optional.of(receiver));
-        when(payments.resolveReceiverAccount(any(), any(), any(), anyBoolean())).thenReturn(new FiatAccountModel());
+        AccountsModel wallet = new AccountsModel();
+        wallet.setStatus(Datatypes.AccountStatus.ACTIVE);
+        when(accounts.findAccount(receiverId, "GHS")).thenReturn(Optional.of(wallet));
     }
 
     private static UserModel user(UUID id, String first, Datatypes.UserStatus status) {
         UserModel u = new UserModel();
-        u.setUserId(id);
+        u.setId(id);
         u.setFirstName(first);
         u.setLastName("Mensah");
         u.setCountryCode("GH");
@@ -113,13 +121,12 @@ class TransactionRetryServiceTest {
 
     @Test
     void receiverAccountGoneIsNotRetryable() {
-        when(payments.resolveReceiverAccount(any(), any(), any(), anyBoolean()))
-                .thenThrow(new ResourceNotFoundException("Recipient account not found"));
+        when(accounts.findAccount(receiverId, "GHS")).thenReturn(Optional.empty());
 
         RetryCheckDTO check = service.check(senderId, failedId);
 
         assertFalse(check.retryable());
-        assertTrue(failed.getFailureReason().contains("no longer available"));
+        assertTrue(failed.getFailureReason().contains("no active GHS account"));
     }
 
     @Test
@@ -155,7 +162,7 @@ class TransactionRetryServiceTest {
     void anAlreadyRetriedPaymentIsNotRetriedTwice() {
         TransactionModel earlier = new TransactionModel();
         earlier.setStatus(Datatypes.TransactionStatus.SUCCESS);
-        when(transactions.findByInternalReferenceId("RTY-" + failedId)).thenReturn(Optional.of(earlier));
+        when(history.findByIdempotencyKey(senderId, "RTY-" + failedId)).thenReturn(Optional.of(earlier));
 
         RetryCheckDTO check = service.check(senderId, failedId);
 
@@ -171,7 +178,7 @@ class TransactionRetryServiceTest {
         ArgumentCaptor<TransactionRequest> sent = ArgumentCaptor.forClass(TransactionRequest.class);
         verify(payments).initialize(eq(senderId), sent.capture());
         TransactionRequest request = sent.getValue();
-        assertEquals("RTY-" + failedId, request.TXN_Ref());
+        assertEquals("RTY-" + failedId, request.idempotencyKey());
         assertEquals(Datatypes.TransactionType.P2P_TRANSFER, request.transactionType());
         assertEquals(receiverId, request.appUser().userId());
         assertEquals("kofi", request.appUser().zentag());

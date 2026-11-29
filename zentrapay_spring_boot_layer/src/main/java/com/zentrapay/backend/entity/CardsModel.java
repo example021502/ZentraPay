@@ -28,6 +28,7 @@ public class CardsModel {
     @Column(name = "brand", nullable = false)
     private String brand;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "card_type", nullable = false, length = 20)
     private Datatypes.CardForm cardType = Datatypes.CardForm.VIRTUAL_CARD; // VIRTUAL, PHYSICAL
 

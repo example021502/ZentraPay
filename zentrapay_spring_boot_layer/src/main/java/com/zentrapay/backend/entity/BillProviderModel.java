@@ -58,6 +58,7 @@ public class BillProviderModel {
     @Column(name = "customer_params_schema")
     private String customerParamsSchema;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "gateway", nullable = false)
     private Datatypes.Gateway gateway;
 

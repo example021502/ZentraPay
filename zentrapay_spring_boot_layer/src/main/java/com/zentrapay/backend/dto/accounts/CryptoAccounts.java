@@ -1,4 +1,4 @@
-package com.zentrapay.backend.dto.wallet;
+package com.zentrapay.backend.dto.accounts;
 
 import com.zentrapay.backend.service.common.Datatypes;
 
@@ -10,11 +10,11 @@ import java.util.UUID;
  * A single crypto wallet entry — maps to the frontend {@code CryptoWalletSummary}
  * model. {@code balance} is a decimal {@link String}.
  */
-public record CryptoAccountDTO(
+public record CryptoAccounts(
         UUID id,
+        String label,
         String currencyCode,
-        String network,
-        String address,
+        String networkName,
         BigDecimal balance,
         boolean isDefault,
         Datatypes.AccountStatus status,

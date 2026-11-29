@@ -20,7 +20,7 @@ import java.util.UUID;
                 // Allows a user to maintain distinct limits per currency and budget period (e.g., daily and monthly).
                 @UniqueConstraint(
                         name = "uk_user_budgets_user_currency_period",
-                        columnNames = {"user_id", "currency_code", "budget_period"}
+                        columnNames = {"user_id", "currency_code", "period"}
                 )
         },
         indexes = {
@@ -43,7 +43,7 @@ public class UserBudgetModel {
     private UUID userId;
 
     // Maximum allowed to be spent amount for the configured period (named spending_limit to avoid SQL LIMIT keyword collisions).
-    @Column(name = "limit", nullable = false, precision = 19, scale = 4)
+    @Column(name = "limit_amount", nullable = false, precision = 19, scale = 4)
     private BigDecimal limit;
 
     // Time window over which the spending limit is evaluated (e.g., DAILY, MONTHLY, YEARLY).

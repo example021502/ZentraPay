@@ -12,6 +12,10 @@ import com.zentrapay.backend.repository.VoiceCommandRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import com.zentrapay.backend.entity.AccountsModel;
+import com.zentrapay.backend.service.common.Datatypes;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -71,7 +75,7 @@ public class ZVoiceService {
 
         VoiceCommandModel command = new VoiceCommandModel();
         command.setUserId(userId);
-        command.setCommandType(type);
+        command.setCommandType(Datatypes.CommandType.valueOf(type));
         command.setLanguage(languageOf(req.language()));
         command.setTranscript(transcript);
         command.setIntent(intent);
@@ -79,7 +83,7 @@ public class ZVoiceService {
         command.setConfidence(req.confidence());
         command.setFraudAlert(fraud);
         command.setFraudReason(fraudReason);
-        command.setStatus(fraud ? "FLAGGED" : "PROCESSED");
+        command.setStatus(fraud ? Datatypes.CommandStatus.FLAGGED : Datatypes.CommandStatus.PROCESSED);
         command.setResponseText(fraud
                 ? "For your safety I will never read out or ask for your PIN, password or codes, and nobody from ZentraPay will either. "
                 + "If someone asked you to say them, please stop and contact support."
@@ -89,11 +93,11 @@ public class ZVoiceService {
         if (fraud) {
             AlertsModel alert = new AlertsModel();
             alert.setUserId(userId);
-            alert.setAlertType("VOICE_SENSITIVE_REQUEST");
+            alert.setName("VOICE_SENSITIVE_REQUEST");
             alert.setMessage(fraudReason == null || fraudReason.isBlank() ? "A suspicious voice instruction was flagged." : fraudReason);
-            alert.setSeverity("HIGH");
+            alert.setSeverity(Datatypes.AlertLevel.HIGH);
             fraudAlertRepository.save(alert);
-            log.warn("ZVoice: flagged instruction {} for user {}", command.getCommandId(), userId);
+            log.warn("ZVoice: flagged instruction {} for user {}", command.getId(), userId);
         }
         return toDTO(command);
     }
@@ -147,9 +151,9 @@ public class ZVoiceService {
         return "UNKNOWN";
     }
 
-    private String answerFor(UUID userId, String intent, String currencyCode) {
+    private String answerFor(UUID userId, String intent) {
         return switch (intent) {
-            case "BALANCE" -> balanceReply(userId, currencyCode);
+            case "BALANCE" -> balanceReply(userId);
             case "HISTORY" -> historyReply(userId);
             case "SEND_MONEY" ->
                     "I have noted that you want to send money. For your security I cannot move money by voice: "
@@ -169,16 +173,21 @@ public class ZVoiceService {
         };
     }
 
-    private String balanceReply(UUID userId, String currencyCode) {
-        Optional<BigDecimal> balance = accounts.getBalanceByUserId(userId);
-        if (balance.isEmpty()) {
-            return "Could not load your current balance";
+    // Balances are never added together across currencies
+    private String balanceReply(UUID userId) {
+        List<AccountsModel> owned = accounts.findByUserIdOrderByCreatedAtAsc(userId);
+        if (owned.isEmpty()) {
+            return "You do not have an account yet.";
         }
-        return balance.toString();
+        return "Your balance is " + owned.stream()
+                .map(a -> a.getCurrencyCode() + " "
+                        + a.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString())
+                .collect(Collectors.joining(", ")) + ".";
     }
 
     private String historyReply(UUID userId) {
-        List<TransactionModel> latest = transactionRepository.findUserHistory(userId, PageRequest.of(0, 1)).getContent();
+        List<TransactionModel> latest = transactionRepository.findUserHistory(userId,
+                PageRequest.of(0, 1, Sort.by(Sort.Direction.DESC, "createdAt"))).getContent();
         if (latest.isEmpty()) {
             return "You have no transactions yet.";
         }
@@ -209,8 +218,8 @@ public class ZVoiceService {
     }
 
     private static VoiceCommandResponseDTO toDTO(VoiceCommandModel c) {
-        return new VoiceCommandResponseDTO(c.getId(), c.getCommandType(), c.getLanguage(), c.getTranscript(),
-                c.getResponseText(), c.getIntent(), c.getStatus(), c.isFraudAlert(), c.getFraudReason(),
+        return new VoiceCommandResponseDTO(c.getId(), c.getCommandType().name(), c.getLanguage(), c.getTranscript(),
+                c.getResponseText(), c.getIntent(), c.getStatus().name(), c.isFraudAlert(), c.getFraudReason(),
                 c.getDurationMs(), c.getConfidence(), c.getCreatedAt());
     }
 }
