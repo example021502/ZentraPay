@@ -1,12 +1,12 @@
 package com.zentrapay.backend.controller;
 
-import com.zentrapay.backend.service.payment.AccountFundingService;
+import com.zentrapay.backend.services.AccountFundingService;
 import com.zentrapay.backend.dto.common.ApiResponse;
-import com.zentrapay.backend.dto.payment.CheckoutResponseDTO;
-import com.zentrapay.backend.dto.payment.TopupRequestDTO;
-import com.zentrapay.backend.dto.payment.SavedCardDTOs;
-import com.zentrapay.backend.dto.payment.TopupVerifyDTO;
-import com.zentrapay.backend.service.card.SavedCardChargeService;
+import com.zentrapay.backend.dto.response.transaction.CheckoutResponseDTO;
+import com.zentrapay.backend.dto.request.transaction.TopupRequestDTO;
+import com.zentrapay.backend.dto.request.transaction.SavedCardDTOs;
+import com.zentrapay.backend.dto.response.transaction.TopupVerifyDTO;
+import com.zentrapay.backend.services.SavedCardChargeService;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
 import jakarta.validation.Valid;

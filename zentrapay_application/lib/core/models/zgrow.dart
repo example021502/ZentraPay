@@ -1,3 +1,5 @@
+import 'package:zentrapay_application/core/utils/Common/Utils.dart';
+
 /// Coerces a decoded JSON value into a double.
 ///
 /// The Spring backend serialises `BigDecimal` and `Double` amounts as JSON
@@ -19,8 +21,8 @@ class Challenge {
   final int durationDays;
   final bool isActive;
   final int progressPercentage;
-  final String startDate;
-  final String endDate;
+  final DateTime? startDate;
+  final DateTime? endDate;
   final List<Map<String, dynamic>> targets;
 
   Challenge({
@@ -48,8 +50,8 @@ class Challenge {
     // The catalog endpoint does not return a per-user percentage, so this is
     // always 0 here; real progress lives on UserChallenge.progressPercentage.
     progressPercentage: _toDouble(json['progressPercentage']).round(),
-    startDate: json['startDate'] ?? '',
-    endDate: json['endDate'] ?? '',
+    startDate: parseDateTime(json['startDate'] ?? ''),
+    endDate: parseDateTime(json['endDate'] ?? ''),
     targets: ((json['targets'] as List?) ?? const [])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))

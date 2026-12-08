@@ -1,12 +1,14 @@
 package com.zentrapay.backend.dto.zgrow;
 
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
-/** A challenge catalog entry as returned by GET /api/zgrow/challenges. */
+/**
+ * A challenge catalog entry as returned by GET /api/zgrow/challenges.
+ */
 public record ChallengesResponseDTO(
         UUID id,
         String title,
@@ -18,4 +20,5 @@ public record ChallengesResponseDTO(
         LocalDateTime startDate,
         LocalDateTime endDate,
         List<ChallengesTargetResponseDTO> targets
-) {}
+) {
+}

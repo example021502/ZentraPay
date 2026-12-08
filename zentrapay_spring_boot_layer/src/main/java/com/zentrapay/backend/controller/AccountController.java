@@ -2,7 +2,7 @@ package com.zentrapay.backend.controller;
 
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.accounts.*;
-import com.zentrapay.backend.service.DigitalAccounts.AccountsServices;
+import com.zentrapay.backend.services.DigitalAccounts.AccountsServices;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
 import jakarta.validation.Valid;

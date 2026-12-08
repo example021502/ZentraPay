@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:zentrapay_application/core/utils/Common/Utils.dart';
 import 'package:zentrapay_application/features/Settings/credential_sheets.dart';
 import 'package:zentrapay_application/features/Settings/repository/cache_settings_data.dart';
 import 'package:zentrapay_application/features/Settings/repository/credential_service.dart';
@@ -98,7 +99,7 @@ class _SettingsState extends State<Settings> {
             return {
               'title': h.success ? 'Successful login' : 'Failed login attempt',
               'device': h.deviceInfo ?? '',
-              'time': h.createdAt,
+              'time': formatDateTime(h.createdAt),
               'color': h.success ? AppColors.green : AppColors.main,
             };
           }).toList();

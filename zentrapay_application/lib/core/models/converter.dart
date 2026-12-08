@@ -1,3 +1,5 @@
+import 'package:zentrapay_application/core/utils/Common/Utils.dart';
+
 class RatesSnapshot {
   final String base;
   final Map<String, String> rates;
@@ -30,7 +32,7 @@ class ConversionHistoryEntry {
   final String toCurrency;
   final String amount;
   final String convertedAmount;
-  final String createdAt;
+  final DateTime? createdAt;
 
   ConversionHistoryEntry({
     required this.fromCurrency,
@@ -46,6 +48,6 @@ class ConversionHistoryEntry {
         toCurrency: json['toCurrency'] ?? '',
         amount: (json['amount'] ?? '0').toString(),
         convertedAmount: (json['convertedAmount'] ?? '0').toString(),
-        createdAt: json['createdAt'] ?? '',
+        createdAt: parseDateTime(json['createdAt'] ?? ''),
       );
 }

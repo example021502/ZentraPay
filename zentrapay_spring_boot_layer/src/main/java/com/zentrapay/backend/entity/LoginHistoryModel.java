@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /**
  * Canonical mapping of {@code login_history} (V1__init_schema.sql). Written by
- * {@code UsersService.login} for every login attempt, success or failure.
+ * {@code UsersServices.login} for every login attempt, success or failure.
  */
 @Entity
 @Data

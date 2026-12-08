@@ -1,6 +1,6 @@
 package com.zentrapay.backend.entity;
 
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
@@ -27,10 +27,6 @@ public class GatewayRecipientsModel {
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
-
-    // Owner of the saved recipient in ZentraPay
-    @Column(name = "user_id")
-    private UUID userId;
 
     // External gateway provider where the recipient is registered
     @Enumerated(EnumType.STRING)

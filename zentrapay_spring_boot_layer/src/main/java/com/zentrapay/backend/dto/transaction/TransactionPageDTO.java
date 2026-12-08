@@ -1,5 +1,7 @@
 package com.zentrapay.backend.dto.transaction;
 
+import com.zentrapay.backend.dto.transaction.response.TransactionResponse;
+
 import java.util.List;
 
 /**
@@ -7,7 +9,7 @@ import java.util.List;
  * {content, page, size, totalElements, totalPages}.
  */
 public record TransactionPageDTO(
-        List<TransactionDTO> content,
+        List<TransactionResponse> content,
         int page,
         int size,
         long totalElements,

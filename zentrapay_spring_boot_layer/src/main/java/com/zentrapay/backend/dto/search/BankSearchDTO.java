@@ -1,7 +1,5 @@
 package com.zentrapay.backend.dto.search;
 
-import com.zentrapay.backend.service.common.Datatypes;
-
 import java.util.UUID;
 
 public record BankSearchDTO(

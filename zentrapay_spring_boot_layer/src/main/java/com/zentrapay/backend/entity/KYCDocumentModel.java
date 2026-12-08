@@ -1,7 +1,7 @@
 // Always add inline comments for code readability and maintenance
 package com.zentrapay.backend.entity;
 
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
@@ -72,11 +72,6 @@ public class KYCDocumentModel {
     // URL to the uploaded selfie or liveness image paired with the KYC submission.
     @Column(name = "selfie_image_url", length = 512)
     private String selfieImageUrl;
-
-    // Verification state of this uploaded KYC document (e.g., PENDING, VERIFIED, REJECTED).
-    @Enumerated(EnumType.STRING)
-    @Column(name = "verification_status", nullable = false, length = 30)
-    private Datatypes.KYCDocumentVerificationStatus verificationStatus = Datatypes.KYCDocumentVerificationStatus.PENDING;
 
     // Explanation or rejection reason if KYC review marks this document as rejected.
     @Column(name = "rejection_reason", length = 500)

@@ -2,7 +2,7 @@ package com.zentrapay.backend.controller;
 
 import com.zentrapay.backend.dto.card.CardsDTO;
 import com.zentrapay.backend.dto.card.UserCardsDTO;
-import com.zentrapay.backend.service.card.CardsServices;
+import com.zentrapay.backend.services.CardsServices;
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
@@ -25,6 +25,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class UserCardsController {
     private final CardsServices cardsServices;
+
     @GetMapping("/otherCards")
     public ResponseEntity<ApiResponse<List<CardsDTO>>> otherCards(@CurrentUser AuthenticatedUser user) {
         List<CardsDTO> cards = cardsServices.otherCards();

@@ -2,7 +2,7 @@ package com.zentrapay.backend.entity;
 
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;

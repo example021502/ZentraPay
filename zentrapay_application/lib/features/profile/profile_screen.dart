@@ -118,13 +118,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final List<Map<String, dynamic>> accounts = [
           for (final account in fiatAccounts)
             <String, dynamic>{
-              'type': account.accountName.isNotEmpty
-                  ? account.accountName
-                  : '${account.currencyCode} Wallet',
+              'type': account.label.isNotEmpty
+                  ? account.label
+                  : '${account.currency} Wallet',
               'balance': formatMoney(account.balance.toStringAsFixed(2)),
-              'currency': account.currencyCode,
+              'currency': account.currency,
               'accountNumber': account.zentag,
-              'ledgerId': account.accountId,
+              'ledgerId': account.id,
               'status': account.status,
               'isDefault': account.isDefault,
             },
@@ -473,9 +473,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final payload = buildAccountQrPayload(account, qrRepo.userData);
     final active = account.status.toUpperCase() == 'ACTIVE';
     final tone = active ? AppTheme.successGreen : AppTheme.warningOrange;
-    final name = account.accountName.isNotEmpty
-        ? account.accountName
-        : '${account.currencyCode} Wallet';
+    final name = account.label.isNotEmpty
+        ? account.label
+        : '${account.currency} Wallet';
 
     return AppCard(
       padding: const EdgeInsets.all(AppTheme.spacingLg),
@@ -508,7 +508,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: AppTheme.spacingXs),
           Text(
-            "Anyone can scan this code to pay your ${account.currencyCode} account.",
+            "Anyone can scan this code to pay your ${account.currency} account.",
             style: AppTheme.bodySmall.copyWith(color: AppTheme.gray500),
           ),
           const SizedBox(height: AppTheme.spacingLg),
@@ -537,8 +537,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Divider(height: AppTheme.spacingXl, color: AppTheme.gray100),
           _buildInfoRow("Account name", name),
           _buildInfoRow("Zentag", account.zentag),
-          _buildInfoRow("Currency", account.currencyCode),
-          _buildInfoRow("Account ID", account.accountId),
+          _buildInfoRow("Currency", account.currency),
+          _buildInfoRow("Account ID", account.id),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingXs),
             child: Row(
@@ -577,7 +577,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Expanded(
                 child: SecondaryButton(
                   label: "Copy account ID",
-                  onPressed: () => _copy(account.accountId, "Account ID"),
+                  onPressed: () => _copy(account.id, "Account ID"),
                 ),
               ),
             ],

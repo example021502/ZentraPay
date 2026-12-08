@@ -1,10 +1,9 @@
 package com.zentrapay.backend.controller;
 
-import com.zentrapay.backend.dto.bank.AccountsResponseDTO;
-import com.zentrapay.backend.dto.bank.LinkNewBankRequestDTO;
-import com.zentrapay.backend.dto.bank.UserAccountsDTO;
-import com.zentrapay.backend.dto.bank.UserAccountsResponseDTO;
-import com.zentrapay.backend.service.bank.BankAccountsServices;
+import com.zentrapay.backend.dto.request.bank.LinkNewBankRequestDTO;
+import com.zentrapay.backend.dto.response.bank.UserAccountsDTO;
+import com.zentrapay.backend.dto.response.bank.UserAccountsResponseDTO;
+import com.zentrapay.backend.services.BankAccountsServices;
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
@@ -30,7 +29,7 @@ import java.util.UUID;
  * POST   /api/zbanking/primary/{id}   -> promote a linked account to primary
  * DELETE /api/zbanking/unlink/{id}    -> unlink an account
  * </pre>
- *
+ * <p>
  * The {@code {id}} path segment is the user's link row id ({@code userBankId}),
  * NOT the catalog {@code bankId} — that keeps promotion/unlink scoped to this
  * user's row.
@@ -42,7 +41,9 @@ public class BanksController {
 
     private final BankAccountsServices bankAccountsServices;
 
-    /** Primary account + all linked accounts, for the ZBank header and strip. */
+    /**
+     * Primary account + all linked accounts, for the ZBank header and strip.
+     */
     @GetMapping("/userAccounts")
     public ResponseEntity<ApiResponse<UserAccountsResponseDTO>> getUserAccounts(
             @CurrentUser AuthenticatedUser user) {
@@ -51,7 +52,9 @@ public class BanksController {
                 "Bank accounts retrieved"));
     }
 
-    /** Links a bank to the user. The first link becomes primary automatically. */
+    /**
+     * Links a bank to the user. The first link becomes primary automatically.
+     */
     @PostMapping("/link")
     public ResponseEntity<ApiResponse<UserAccountsDTO>> linkBank(
             @CurrentUser AuthenticatedUser user,
@@ -61,7 +64,9 @@ public class BanksController {
                 "Bank linked"));
     }
 
-    /** Promotes one of the user's linked accounts to be the primary. */
+    /**
+     * Promotes one of the user's linked accounts to be the primary.
+     */
     @PostMapping("/primary/{userBankId}")
     public ResponseEntity<ApiResponse<UserAccountsDTO>> setPrimary(
             @CurrentUser AuthenticatedUser user,
@@ -71,7 +76,9 @@ public class BanksController {
                 "Primary account updated"));
     }
 
-    /** Unlinks one of the user's banks. */
+    /**
+     * Unlinks one of the user's banks.
+     */
     @DeleteMapping("/unlink/{userBankId}")
     public ResponseEntity<ApiResponse<Void>> unlinkBank(
             @CurrentUser AuthenticatedUser user,

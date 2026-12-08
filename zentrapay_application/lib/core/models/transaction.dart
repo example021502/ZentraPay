@@ -1,41 +1,54 @@
-class AppTransaction {
-  final String transactionId;
-  final String receiverId;
-  final String txnRef;
-  final String destinationId;
+import 'package:zentrapay_application/core/utils/Common/utils.dart';
 
-  /// Signed display amount straight from the backend — e.g. "-GHS 100.00"
-  /// (debit) or "+GHS 100.00" (credit). The leading sign is the single
-  /// source of truth for credit vs debit: it drives the green/red amount
-  /// colors, the call_received/call_made icons and "Send Again" visibility
-  /// (see [isCredit]/[isDebit]). The currency code is folded into the same
-  /// string (see [currencyCode]).
+class AppTransaction {
+  final String id;
+  final String txnRef;
+  final String direction;
+  final String scope;
+  final String idempotency;
   final String amount;
   final String status;
+  final String type;
+  final String method;
+  final String gateway;
+  final String senderId;
+  final String senderName;
+  final String senderEmail;
+  final String senderPhoneNumber;
+  final String receiverId;
   final String receiverName;
-  final String? receiverIdentifier;
-  final String completedAt;
-  final String transactionType;
-
-  /// Why a FAILED / REVERSED payment did not go through (empty otherwise).
-  final String failureReason;
-
-  /// What the payment was for ("Wallet funding", "Saved to goal: Rent" ...).
+  final String receiverEmail;
+  final String receiverPhoneNumber;
+  final String destinationIdentifier;
   final String purpose;
+  final String failureReason;
+  final Map<String, Object> metadata;
+  final DateTime? createdAt;
 
   AppTransaction({
-    required this.transactionId,
-    required this.receiverId,
+    required this.id,
     required this.txnRef,
-    required this.destinationId,
+    required this.direction,
+    required this.scope,
+    required this.idempotency,
     required this.amount,
     required this.status,
+    required this.type,
+    required this.method,
+    required this.gateway,
+    required this.senderId,
+    required this.senderName,
+    required this.senderEmail,
+    required this.senderPhoneNumber,
+    required this.receiverId,
     required this.receiverName,
-    required this.receiverIdentifier,
-    required this.completedAt,
-    required this.transactionType,
-    this.failureReason = '',
-    this.purpose = '',
+    required this.receiverEmail,
+    required this.receiverPhoneNumber,
+    required this.destinationIdentifier,
+    required this.purpose,
+    required this.failureReason,
+    required this.metadata,
+    required this.createdAt,
   });
 
   factory AppTransaction.fromJson(Map<String, dynamic> json) {
@@ -43,31 +56,37 @@ class AppTransaction {
     // JSON types depending on the endpoint, and a hard cast used to throw a
     // TypeError that aborted the whole history parse.
     return AppTransaction(
-      transactionId: (json['transactionId']?.toString()) ?? 'Undefined',
-      receiverId: (json['receiverId']?.toString()) ?? 'Undefined',
-      // The ledger's unique, human-quotable reference is internalReferenceId;
-      // this model still exposes it under its legacy TXN_Ref name. Both
-      // producers (GET /api/history and POST /api/payments/initialize) send
-      // TXN_Ref; internalReferenceId is kept as a defensive fallback.
-      txnRef:
-          (json['TXN_Ref'] ?? json['internalReferenceId']?.toString()) ??
-          'Undefined',
-      destinationId: (json['destinationId']?.toString()) ?? 'Undefined',
+      id: (json['id']?.toString()) ?? '',
+      txnRef: (json['internalReferenceId']?.toString()) ?? '',
+      direction: (json['direction']?.toString()) ?? '',
+      scope: (json['scope']?.toString()) ?? '',
+      idempotency: (json['idempotency']?.toString()) ?? '',
       amount: (json['amount']?.toString()) ?? '',
       status: (json['status']?.toString()) ?? '',
-      receiverName: (json['receiverName']?.toString()) ?? 'Undefined',
-      receiverIdentifier: (json['receiverIdentifier']?.toString()),
-      // completedAt for the payment response; the history endpoint's rows
-      // carry createdAt instead.
-      completedAt: (json['completedAt'] ?? json['createdAt'])?.toString() ?? '',
-      transactionType: (json['transactionType']?.toString()) ?? '',
-      failureReason: (json['failureReason']?.toString()) ?? '',
+      type: (json['type']?.toString()) ?? '',
+      method: (json['method']?.toString()) ?? '',
+      gateway: (json['gateway']?.toString()) ?? '',
+      senderId: (json['senderId']?.toString()) ?? '',
+      senderName: (json['senderName']?.toString()) ?? '',
+      senderEmail: (json['senderEmail']?.toString()) ?? '',
+      senderPhoneNumber: (json['senderPhoneNumber']?.toString()) ?? '',
+      receiverId: (json['receiverId']?.toString()) ?? '',
+      receiverName: (json['receiverName']?.toString()) ?? '',
+      receiverEmail: (json['receiverEmail']?.toString()) ?? '',
+      receiverPhoneNumber: (json['receiverPhoneNumber']?.toString()) ?? '',
+      destinationIdentifier: (json['destinationIdentifier']?.toString()) ?? '',
       purpose: (json['purpose']?.toString()) ?? '',
+      failureReason: (json['failureReason']?.toString()) ?? '',
+      metadata: (json['metadata']) ?? Map.from({}),
+      createdAt: parseDateTime(json['createdAt']),
     );
   }
 
   /// True for money coming IN — the backend signs credits "+".
   bool get isCredit => amount.trim().startsWith('+');
+
+  /// is the transaction an inbound or outbound
+  bool get isInbound => direction.toLowerCase() == "inbound";
 
   /// True for money going OUT — the backend signs debits "-".
   bool get isDebit => amount.trim().startsWith('-');
@@ -132,7 +151,7 @@ class AppTransaction {
 
   /// What kind of payment this is, in words.
   String get typeLabel {
-    switch (transactionType.trim().toUpperCase()) {
+    switch (type.trim().toUpperCase()) {
       case 'P2P_TRANSFER':
         return 'Transfer to ZentraPay user';
       case 'CASH_OUT_BANK':
@@ -163,7 +182,7 @@ class AppTransaction {
       case 'PLATFORM_FEE':
         return 'Fee';
       default:
-        return transactionType.trim();
+        return type.trim();
     }
   }
 

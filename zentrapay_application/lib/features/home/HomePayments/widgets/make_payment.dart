@@ -9,6 +9,7 @@ import '../../../../core/utils/Common/generate_transaction_id.dart';
 import '../../../../core/utils/Common/transaction_result_overlay.dart';
 import '../../../../core/models/transaction.dart';
 import '../../../../core/utils/loading_overlay.dart';
+import '../../../../core/utils/Common/utils.dart';
 import '../../../../features/zgrow/emergency/emergency_vault.dart';
 
 class PaymentController {
@@ -22,17 +23,17 @@ class PaymentController {
   /// appUser|bank|recipient{…}, channelType}`.
   Map<String, dynamic> _buildPayload({
     required String pin,
-    required String txnRef,
+    required String idempotencyKey,
     required String channelType,
-    required String label,
+    required String recipientLabel,
     required Map<String, dynamic> transfer,
     required Map<String, dynamic> recipient,
   }) {
     return {
       "pin": pin,
-      "TXN_Ref": txnRef,
+      "idempotencyKey": idempotencyKey,
       "transfer": transfer,
-      label: recipient,
+      recipientLabel: recipient,
       "channelType": channelType,
     };
   }
@@ -49,6 +50,7 @@ class PaymentController {
     String? preferredCurrencyCode,
   }) async {
     if (_payInFlight) return;
+    final String idempotencyKey = getIdempotencyKey();
 
     // 1. Show Amount Entry Dialog
     final amountResult = await showDialog<Map<String, dynamic>>(
@@ -82,7 +84,6 @@ class PaymentController {
     );
     if (pin == null || pin.isEmpty || !context.mounted) return;
 
-    final txnRef = generateTxnRef();
     final amount = double.tryParse(amountResult['amount'].toString()) ?? 0;
     final currencyCode = amountResult['currencyCode'].toString();
     // `TransferDetails.purpose` is declared @NotBlank on the backend — always
@@ -98,10 +99,10 @@ class PaymentController {
     // 3. Build the universal payload
     final payload = _buildPayload(
       pin: pin,
-      txnRef: txnRef,
+      idempotencyKey: idempotencyKey,
       transfer: amountDetails,
       recipient: recipientMap,
-      label: channelType == "INTERNAL"
+      recipientLabel: channelType == "INTERNAL"
           ? "appUser"
           : channelType == "BANK"
           ? "bank"
@@ -148,11 +149,9 @@ class PaymentController {
       final String amountLabel = data.absoluteAmount.trim().isNotEmpty
           ? data.absoluteAmount
           : "$currencyCode $amount";
-      final String referenceLabel = data.txnRef.trim().isNotEmpty
-          ? data.txnRef
-          : txnRef;
-      final String typeLabel = data.transactionType.trim().isNotEmpty
-          ? data.transactionType
+      final String referenceLabel = data.txnRef.trim();
+      final String typeLabel = data.type.trim().isNotEmpty
+          ? data.type
           : channelType;
       // The ledger can settle the HTTP call successfully but still report a
       // terminal status on the row (FAILED/EXPIRED) — honor it instead of

@@ -1,7 +1,7 @@
 package com.zentrapay.backend.controller;
 
-import com.zentrapay.backend.service.common.WebhookSignature;
-import com.zentrapay.backend.service.payment.PaymentWebhookService;
+import com.zentrapay.backend.services.common.WebhookSignature;
+import com.zentrapay.backend.services.PaymentWebhookService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

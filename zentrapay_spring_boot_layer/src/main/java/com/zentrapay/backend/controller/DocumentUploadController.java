@@ -1,10 +1,9 @@
 package com.zentrapay.backend.controller;
 
 import com.zentrapay.backend.dto.common.ApiResponse;
-import com.zentrapay.backend.repository.KYCDocumentRepository;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.user.KycDocumentsServices;
+import com.zentrapay.backend.services.KycDocumentsServices;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Map;

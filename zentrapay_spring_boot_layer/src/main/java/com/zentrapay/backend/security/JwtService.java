@@ -1,6 +1,6 @@
 package com.zentrapay.backend.security;
 
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;

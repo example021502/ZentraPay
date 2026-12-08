@@ -1,7 +1,7 @@
 package com.zentrapay.backend.repository;
 
 import com.zentrapay.backend.entity.BanksModel;
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -21,7 +21,7 @@ public interface BanksRepository extends JpaRepository<BanksModel, UUID> {
     Optional<BanksModel> findFirstByGatewayAndCountryCodeIgnoreCaseAndNameIgnoreCase(
             Datatypes.Gateway gateway, String countryCode, String name);
 
-    Optional<BanksModel> findFirstByNameIgnoreCase(String name);
+    Optional<BanksModel> getBankByCodeAndNameIgnoreCase(String code, String name);
 
     List<BanksModel> findByGatewayAndCountryCodeIgnoreCase(Datatypes.Gateway gateway, String countryCode);
 
@@ -32,7 +32,7 @@ public interface BanksRepository extends JpaRepository<BanksModel, UUID> {
             WHERE (LOWER(b.name) LIKE LOWER(CONCAT('%', :query, '%'))
                 OR LOWER(b.code) LIKE LOWER(CONCAT('%', :query, '%')))
               AND UPPER(b.countryCode) = UPPER(:countryCode)
-              AND b.active = com.zentrapay.backend.service.common.Datatypes.AccountStatus.ACTIVE
+              AND b.active = com.zentrapay.backend.services.common.Datatypes.AccountStatus.ACTIVE
             ORDER BY b.name
             """)
     List<BanksModel> getMatchedBanks(@Param("query") String query, @Param("countryCode") String countryCode);
@@ -44,7 +44,7 @@ public interface BanksRepository extends JpaRepository<BanksModel, UUID> {
                 OR LOWER(b.code) LIKE LOWER(CONCAT('%', :query, '%')))
               AND UPPER(b.countryCode) <> UPPER(:countryCode)
               AND UPPER(b.countryCode) IN :supportedCountries
-              AND b.active = com.zentrapay.backend.service.common.Datatypes.AccountStatus.ACTIVE
+              AND b.active = com.zentrapay.backend.services.common.Datatypes.AccountStatus.ACTIVE
             ORDER BY b.name
             """)
     List<BanksModel> getMatchedBanksOutsideCountry(@Param("query") String query,

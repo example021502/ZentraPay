@@ -61,7 +61,7 @@ class _ZRemitHeaderState extends State<ZRemitHeader> {
     final accounts = WalletsRepository.instance.data?.fiatAccounts;
     if (accounts == null || _home.isEmpty) return null;
     for (final a in accounts) {
-      if (a.currencyCode.toUpperCase() == _home) return a.balance;
+      if (a.currency.toUpperCase() == _home) return a.balance;
     }
     return 0;
   }
@@ -112,7 +112,9 @@ class _ZRemitHeaderState extends State<ZRemitHeader> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _home.isEmpty ? 'Cross-border transfer' : 'From your $_home wallet',
+                      _home.isEmpty
+                          ? 'Cross-border transfer'
+                          : 'From your $_home wallet',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTheme.bodySmall.copyWith(
@@ -196,7 +198,10 @@ class _ZRemitHeaderState extends State<ZRemitHeader> {
       builder: (context, _) {
         final balance = _balance();
         if (balance == null) {
-          return Text('$label--', style: style.copyWith(color: AppTheme.gray500));
+          return Text(
+            '$label--',
+            style: style.copyWith(color: AppTheme.gray500),
+          );
         }
         return Text(
           formatMoney(balance.toStringAsFixed(2), symbol: label),

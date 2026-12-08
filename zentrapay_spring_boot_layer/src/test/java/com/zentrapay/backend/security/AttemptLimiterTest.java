@@ -1,7 +1,7 @@
 package com.zentrapay.backend.security;
 
 import com.zentrapay.backend.entity.UserModel;
-import com.zentrapay.backend.service.user.PinService;
+import com.zentrapay.backend.services.PinService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;

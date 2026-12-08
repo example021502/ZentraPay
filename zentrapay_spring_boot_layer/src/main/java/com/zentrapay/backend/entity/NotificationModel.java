@@ -1,6 +1,5 @@
 package com.zentrapay.backend.entity;
 
-import com.zentrapay.backend.service.common.Datatypes;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;

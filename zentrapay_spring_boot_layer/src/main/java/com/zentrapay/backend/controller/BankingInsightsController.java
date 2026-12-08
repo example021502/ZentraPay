@@ -1,13 +1,13 @@
 package com.zentrapay.backend.controller;
 
-import com.zentrapay.backend.dto.bank.BankingInsightDTOs.BudgetDTO;
-import com.zentrapay.backend.dto.bank.BankingInsightDTOs.InsightsDTO;
-import com.zentrapay.backend.dto.bank.BankingInsightDTOs.SetBudgetRequest;
+import com.zentrapay.backend.dto.response.bank.BankingInsightDTOs.BudgetDTO;
+import com.zentrapay.backend.dto.response.bank.BankingInsightDTOs.InsightsDTO;
+import com.zentrapay.backend.dto.response.bank.BankingInsightDTOs.SetBudgetRequest;
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.bank.BankingInsightsService;
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.BankingInsightsService;
+import com.zentrapay.backend.services.common.Datatypes;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;

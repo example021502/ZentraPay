@@ -1,7 +1,7 @@
 // Always add inline comments for code readability and maintenance
 package com.zentrapay.backend.entity;
 
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -15,6 +15,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 // JPA Entity representing transaction history and ledger legs across ZentraPay corridors
@@ -64,13 +65,29 @@ public class TransactionModel {
     @Column(name = "transfer_code")
     private String transferCode;
 
+    // INTERNATION OR NATIONAL TRANSACTION
+    @Column(name = "scope")
+    private Datatypes.TransactionScope scope;
+
     // Client or caller idempotency key to prevent duplicate transaction creation on retry
     @Column(name = "idempotency_key", nullable = false, unique = true, length = 120, updatable = false)
     private String idempotencyKey;
 
     // Principal amount in the source currency
-    @Column(name = "amount", nullable = false, precision = 19, scale = 4, updatable = false)
-    private BigDecimal amount;
+    @Column(name = "source_amount", nullable = false, precision = 19, scale = 4, updatable = false)
+    private BigDecimal sourceAmount;
+
+    // Principal amount in the source currency
+    @Column(name = "destination_amount", nullable = false, precision = 19, scale = 4, updatable = false)
+    private BigDecimal destinationAmount;
+
+    // ISO 4217 source currency code (e.g., KES, NGN, GHS)
+    @Column(name = "source_currency_code", nullable = false, length = 3, updatable = false)
+    private String sourceCurrencyCode;
+
+    // ISO 4217 destination currency code (e.g., KES, NGN, GHS)
+    @Column(name = "destination_currency_code", nullable = false, length = 3, updatable = false)
+    private String destinationCurrencyCode;
 
     // Transaction/service fee charged on this operation (defaults to zero when fee-free)
     @Builder.Default
@@ -85,18 +102,6 @@ public class TransactionModel {
     @Column(name = "rate_id")
     private UUID rateId;
 
-    // ISO 4217 source currency code (e.g., KES, NGN, GHS)
-    @Column(name = "source_currency_code", nullable = false, length = 3, updatable = false)
-    private String sourceCurrencyCode;
-
-    // ISO 4217 destination currency code (e.g., KES, NGN, GHS)
-    @Column(name = "destination_currency_code", nullable = false, length = 3, updatable = false)
-    private String destinationCurrencyCode;
-
-    // Amount received/settled in destination currency for cross-currency or converted flows
-    @Column(name = "destination_amount", precision = 19, scale = 4)
-    private BigDecimal destinationAmount;
-
     // Lifecycle status of the transaction (e.g., PENDING, COMPLETED, FAILED, REVERSED)
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
@@ -104,8 +109,12 @@ public class TransactionModel {
 
     // High-level transaction type (e.g., P2P_TRANSFER, REMITTANCE, BILL_PAYMENT, DEPOSIT)
     @Enumerated(EnumType.STRING)
-    @Column(name = "transaction_type", nullable = false, length = 30, updatable = false)
+    @Column(name = "transaction_type", nullable = false, updatable = false)
     private Datatypes.TransactionType transactionType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_method", nullable = false, updatable = false)
+    private Datatypes.PaymentMethod method;
 
     // Payment gateway or provider ID used to process the transaction, if applicable
     @Enumerated(EnumType.STRING)
@@ -156,10 +165,9 @@ public class TransactionModel {
     @Column(name = "failure_reason", length = 255)
     private String failureReason;
 
-    // Flexible JSONB payload for gateway responses, bill tokens, or extra audit fields
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "metadata", columnDefinition = "jsonb")
-    private JsonNode metadata;
+    // Transaction metadata
+    @Column(name = "metadata")
+    private Map<String, Object> metadata;
 
     // Optimistic lock version to guard against concurrent status/webhook updates
     @Version
@@ -175,4 +183,9 @@ public class TransactionModel {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
+    public void isUpdated() {
+        setVersion(version + 1);
+        setUpdatedAt(LocalDateTime.now());
+    }
 }

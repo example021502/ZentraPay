@@ -121,7 +121,7 @@ class _TransferUserSelectionState extends State<TransferUserSelection> {
     final seen = <String>{};
     final recent = <AppTransaction>[];
     for (final tx in items) {
-      if (tx.transactionType != 'TRANSFER_INTERNAL') continue;
+      if (tx.type != 'TRANSFER_INTERNAL') continue;
       final identifier = tx.receiverId;
       if (identifier.isEmpty || !seen.add(identifier)) {
         continue;

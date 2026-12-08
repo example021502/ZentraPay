@@ -23,7 +23,7 @@ bool get sendAgainInFlight => _sendAgainInFlight;
 /// which is the only case where re-sending makes sense.
 bool canSendAgain(AppTransaction transaction) =>
     transaction.isDebit &&
-    transaction.transactionType.trim().toUpperCase() == 'P2P_TRANSFER' &&
+    transaction.type.trim().toUpperCase() == 'P2P_TRANSFER' &&
     !transaction.isUnsuccessful;
 
 /// Every "pay this past counterparty again" entry point runs through here —
@@ -84,8 +84,8 @@ Future<void> sendAgainFromTransaction({
 }
 
 /// `GET /api/search/search-contact/{query}` contract (SearchContactsService):
-/// the path segment is parsed as `"<receiver UUID>+<TransactionType>"` via
-/// `UUID.fromString()`/`TransactionType.valueOf()` and the backend throws on
+/// the path segment is parsed as `"<receiver UUID>+<type>"` via
+/// `UUID.fromString()`/`type.valueOf()` and the backend throws on
 /// anything it can't parse — so only spend a round-trip when the stored row
 /// can actually satisfy it. Returns null whenever the contact can't be
 /// resolved; the caller then falls back to the stored identifiers.
@@ -97,14 +97,14 @@ Future<Map<String, dynamic>?> _resolveContact(
   AppTransaction transaction,
 ) async {
   final String receiverId = transaction.receiverId.trim();
-  final String transactionType = transaction.transactionType.trim();
-  if (transactionType.isEmpty || !_uuidPattern.hasMatch(receiverId)) {
+  final String type = transaction.type.trim();
+  if (type.isEmpty || !_uuidPattern.hasMatch(receiverId)) {
     return null;
   }
 
   try {
     final Map<String, dynamic> response = await SearchRepository.targetSearch(
-      '$receiverId+$transactionType',
+      '$receiverId+$type',
     );
     return response.isEmpty ? null : response;
   } catch (e) {
@@ -162,7 +162,7 @@ _ResolvedRecipient _buildRecipient(
   // transaction itself. POST /api/payments/initialize only executes INTERNAL
   // transfers and resolves the receiver by zentag first, falling back to
   // phone number — so stamp the stored counterparty contact in there.
-  final String storedPhone = (transaction.receiverIdentifier ?? '').trim();
+  final String storedPhone = (transaction.destinationIdentifier).trim();
   return _ResolvedRecipient(
     name: fallbackName,
     channelType: "INTERNAL",
@@ -174,7 +174,7 @@ _ResolvedRecipient _buildRecipient(
       "countryCode": "",
       "phoneNumber": storedPhone.isNotEmpty
           ? storedPhone
-          : transaction.destinationId.trim(),
+          : transaction.id.trim(),
       "type": "APP_USER",
     },
   );

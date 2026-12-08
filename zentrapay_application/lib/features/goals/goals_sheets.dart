@@ -14,11 +14,15 @@ import 'package:zentrapay_application/features/home/repository/cache_home_data.d
 /// Each one talks only to [GoalsRepository]; the repository refreshes the wallet, history and
 /// ZGrow totals after money moves.
 
-final _moneyInput = [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))];
+final _moneyInput = [
+  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+];
 
 double _walletBalance(String? currencyCode) {
-  for (final a in WalletsRepository.instance.data?.fiatAccounts ?? const <FiatAccount>[]) {
-    if (a.currencyCode == currencyCode) return a.balance;
+  for (final a
+      in WalletsRepository.instance.data?.fiatAccounts ??
+          const <FiatAccount>[]) {
+    if (a.currency == currencyCode) return a.balance;
   }
   return 0;
 }
@@ -48,9 +52,9 @@ class _NewGoalSheetState extends State<NewGoalSheet> {
   void initState() {
     super.initState();
     final accounts = _accounts();
-    _currency = WalletsRepository.instance.defaultWallet?.currencyCode;
-    if (accounts.isNotEmpty && !accounts.any((a) => a.currencyCode == _currency)) {
-      _currency = accounts.first.currencyCode;
+    _currency = WalletsRepository.instance.defaultWallet?.currency;
+    if (accounts.isNotEmpty && !accounts.any((a) => a.currency == _currency)) {
+      _currency = accounts.first.currency;
     }
   }
 
@@ -65,10 +69,11 @@ class _NewGoalSheetState extends State<NewGoalSheet> {
   /// One entry per currency the user holds (a goal is funded from the wallet account of its currency).
   List<FiatAccount> _accounts() {
     final seen = <String>{};
-    final list = WalletsRepository.instance.data?.fiatAccounts ?? const <FiatAccount>[];
+    final list =
+        WalletsRepository.instance.data?.fiatAccounts ?? const <FiatAccount>[];
     return [
       for (final a in list)
-        if (seen.add(a.currencyCode)) a,
+        if (seen.add(a.currency)) a,
     ];
   }
 
@@ -96,7 +101,9 @@ class _NewGoalSheetState extends State<NewGoalSheet> {
       return;
     }
     if (_target.text.trim().isNotEmpty && (target == null || target <= 0)) {
-      setState(() => _error = 'Enter a valid target amount, or leave it empty.');
+      setState(
+        () => _error = 'Enter a valid target amount, or leave it empty.',
+      );
       return;
     }
     if (first > _walletBalance(_currency)) {
@@ -117,7 +124,9 @@ class _NewGoalSheetState extends State<NewGoalSheet> {
         currencyCode: _currency!,
         initialDeposit: first.toStringAsFixed(2),
         targetAmount: target?.toStringAsFixed(2),
-        targetDate: _date == null ? null : DateFormat('yyyy-MM-dd').format(_date!),
+        targetDate: _date == null
+            ? null
+            : DateFormat('yyyy-MM-dd').format(_date!),
       );
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -172,9 +181,9 @@ class _NewGoalSheetState extends State<NewGoalSheet> {
               items: [
                 for (final a in accounts)
                   DropdownMenuItem(
-                    value: a.currencyCode,
+                    value: a.currency,
                     child: Text(
-                      '${a.currencyCode} wallet  ·  ${formatMoney(a.balance.toStringAsFixed(2))}',
+                      '${a.currency} wallet  ·  ${formatMoney(a.balance.toStringAsFixed(2))}',
                     ),
                   ),
               ],
@@ -206,7 +215,9 @@ class _NewGoalSheetState extends State<NewGoalSheet> {
                 suffixIcon: Icon(Icons.event_outlined),
               ),
               child: Text(
-                _date == null ? 'No target date' : DateFormat('d MMM yyyy').format(_date!),
+                _date == null
+                    ? 'No target date'
+                    : DateFormat('d MMM yyyy').format(_date!),
                 style: AppTheme.bodyMedium,
               ),
             ),
@@ -224,7 +235,10 @@ class _NewGoalSheetState extends State<NewGoalSheet> {
           ),
           if (_error != null) ...[
             const SizedBox(height: AppTheme.spacingSm),
-            Text(_error!, style: AppTheme.bodySmall.copyWith(color: AppTheme.errorRed)),
+            Text(
+              _error!,
+              style: AppTheme.bodySmall.copyWith(color: AppTheme.errorRed),
+            ),
           ],
           const SizedBox(height: AppTheme.spacingLg),
           PrimaryButton(
@@ -259,7 +273,8 @@ class _MoveMoneySheetState extends State<MoveMoneySheet> {
   String get _code => widget.goal.currencyCode;
 
   /// The most this move can be: the wallet balance when adding, the goal's savings when withdrawing.
-  double get _limit => widget.deposit ? _walletBalance(_code) : widget.goal.balance;
+  double get _limit =>
+      widget.deposit ? _walletBalance(_code) : widget.goal.balance;
 
   @override
   void dispose() {
@@ -289,7 +304,10 @@ class _MoveMoneySheetState extends State<MoveMoneySheet> {
       final repo = GoalsRepository.instance;
       final updated = widget.deposit
           ? await repo.deposit(widget.goal.savingsId, value.toStringAsFixed(2))
-          : await repo.withdraw(widget.goal.savingsId, value.toStringAsFixed(2));
+          : await repo.withdraw(
+              widget.goal.savingsId,
+              value.toStringAsFixed(2),
+            );
       if (!mounted) return;
       Navigator.of(context).pop();
       ZentraNotifier.success(
@@ -302,7 +320,10 @@ class _MoveMoneySheetState extends State<MoveMoneySheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = errorMessage(e, fallback: "We couldn't complete that. Nothing was moved.");
+        _error = errorMessage(
+          e,
+          fallback: "We couldn't complete that. Nothing was moved.",
+        );
       });
     }
   }
@@ -315,7 +336,10 @@ class _MoveMoneySheetState extends State<MoveMoneySheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(deposit ? 'Add money' : 'Withdraw', style: AppTheme.headlineMedium),
+          Text(
+            deposit ? 'Add money' : 'Withdraw',
+            style: AppTheme.headlineMedium,
+          ),
           const SizedBox(height: 4),
           Text(
             deposit
@@ -331,7 +355,10 @@ class _MoveMoneySheetState extends State<MoveMoneySheet> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: _moneyInput,
             onChanged: (_) => setState(() => _error = null),
-            decoration: InputDecoration(labelText: 'Amount', prefixText: '$_code '),
+            decoration: InputDecoration(
+              labelText: 'Amount',
+              prefixText: '$_code ',
+            ),
           ),
           const SizedBox(height: AppTheme.spacingSm),
           Wrap(
@@ -339,7 +366,9 @@ class _MoveMoneySheetState extends State<MoveMoneySheet> {
             children: [
               for (final fraction in const [0.25, 0.5, 1.0])
                 ActionChip(
-                  label: Text(fraction == 1.0 ? 'All' : '${(fraction * 100).round()}%'),
+                  label: Text(
+                    fraction == 1.0 ? 'All' : '${(fraction * 100).round()}%',
+                  ),
                   onPressed: _busy || _limit <= 0
                       ? null
                       : () => setState(() {
@@ -353,7 +382,10 @@ class _MoveMoneySheetState extends State<MoveMoneySheet> {
           ),
           if (_error != null) ...[
             const SizedBox(height: AppTheme.spacingSm),
-            Text(_error!, style: AppTheme.bodySmall.copyWith(color: AppTheme.errorRed)),
+            Text(
+              _error!,
+              style: AppTheme.bodySmall.copyWith(color: AppTheme.errorRed),
+            ),
           ],
           const SizedBox(height: AppTheme.spacingLg),
           PrimaryButton(
@@ -391,7 +423,10 @@ class _FreezeSheetState extends State<FreezeSheet> {
       _error = null;
     });
     try {
-      final updated = await GoalsRepository.instance.freeze(widget.goal.savingsId, _days);
+      final updated = await GoalsRepository.instance.freeze(
+        widget.goal.savingsId,
+        _days,
+      );
       if (!mounted) return;
       Navigator.of(context).pop();
       final until = updated.frozenUntil;
@@ -405,7 +440,10 @@ class _FreezeSheetState extends State<FreezeSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = errorMessage(e, fallback: "We couldn't freeze this goal. Please try again.");
+        _error = errorMessage(
+          e,
+          fallback: "We couldn't freeze this goal. Please try again.",
+        );
       });
     }
   }
@@ -434,7 +472,11 @@ class _FreezeSheetState extends State<FreezeSheet> {
             children: [
               for (var d = 1; d <= SavingsGoal.maxFreezeDays; d++)
                 ChoiceChip(
-                  label: Text(d == SavingsGoal.maxFreezeDays ? '1 week' : '$d ${d == 1 ? 'day' : 'days'}'),
+                  label: Text(
+                    d == SavingsGoal.maxFreezeDays
+                        ? '1 week'
+                        : '$d ${d == 1 ? 'day' : 'days'}',
+                  ),
                   selected: _days == d,
                   onSelected: _busy ? null : (_) => setState(() => _days = d),
                 ),
@@ -447,10 +489,17 @@ class _FreezeSheetState extends State<FreezeSheet> {
           ),
           if (_error != null) ...[
             const SizedBox(height: AppTheme.spacingSm),
-            Text(_error!, style: AppTheme.bodySmall.copyWith(color: AppTheme.errorRed)),
+            Text(
+              _error!,
+              style: AppTheme.bodySmall.copyWith(color: AppTheme.errorRed),
+            ),
           ],
           const SizedBox(height: AppTheme.spacingLg),
-          PrimaryButton(label: 'Freeze goal', loading: _busy, onPressed: _freeze),
+          PrimaryButton(
+            label: 'Freeze goal',
+            loading: _busy,
+            onPressed: _freeze,
+          ),
           const SizedBox(height: AppTheme.spacingLg),
         ],
       ),
@@ -483,7 +532,9 @@ class _AutoSaveSheetState extends State<AutoSaveSheet> {
     super.initState();
     final previous = widget.goal.autoSaveAmount;
     _amount = TextEditingController(
-      text: previous == null || previous <= 0 ? '' : previous.toStringAsFixed(2),
+      text: previous == null || previous <= 0
+          ? ''
+          : previous.toStringAsFixed(2),
     );
     _frequency = widget.goal.autoSaveFrequency ?? AutoSaveFrequency.weekly;
   }
@@ -500,7 +551,13 @@ class _AutoSaveSheetState extends State<AutoSaveSheet> {
     return switch (_frequency) {
       AutoSaveFrequency.daily => now.add(const Duration(days: 1)),
       AutoSaveFrequency.weekly => now.add(const Duration(days: 7)),
-      AutoSaveFrequency.monthly => DateTime(now.year, now.month + 1, now.day, now.hour, now.minute),
+      AutoSaveFrequency.monthly => DateTime(
+        now.year,
+        now.month + 1,
+        now.day,
+        now.hour,
+        now.minute,
+      ),
     };
   }
 
@@ -524,8 +581,13 @@ class _AutoSaveSheetState extends State<AutoSaveSheet> {
   }
 
   Future<void> _turnOff() => _run(() async {
-    final updated = await GoalsRepository.instance.disableAutoSave(widget.goal.savingsId);
-    ZentraNotifier.success('Auto-save is off', 'Nothing will be saved into ${updated.savingsName} automatically.');
+    final updated = await GoalsRepository.instance.disableAutoSave(
+      widget.goal.savingsId,
+    );
+    ZentraNotifier.success(
+      'Auto-save is off',
+      'Nothing will be saved into ${updated.savingsName} automatically.',
+    );
   });
 
   Future<void> _run(Future<void> Function() action) async {
@@ -540,7 +602,10 @@ class _AutoSaveSheetState extends State<AutoSaveSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = errorMessage(e, fallback: "We couldn't update auto-save. Please try again.");
+        _error = errorMessage(
+          e,
+          fallback: "We couldn't update auto-save. Please try again.",
+        );
       });
     }
   }
@@ -569,7 +634,10 @@ class _AutoSaveSheetState extends State<AutoSaveSheet> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: _moneyInput,
             onChanged: (_) => setState(() => _error = null),
-            decoration: InputDecoration(labelText: 'Amount each time', prefixText: '$_code '),
+            decoration: InputDecoration(
+              labelText: 'Amount each time',
+              prefixText: '$_code ',
+            ),
           ),
           const SizedBox(height: AppTheme.spacingMd),
           Text('How often', style: AppTheme.labelLarge),
@@ -580,10 +648,15 @@ class _AutoSaveSheetState extends State<AutoSaveSheet> {
               showSelectedIcon: false,
               segments: [
                 for (final f in AutoSaveFrequency.values)
-                  ButtonSegment(value: f, label: Text(f.name[0].toUpperCase() + f.name.substring(1))),
+                  ButtonSegment(
+                    value: f,
+                    label: Text(f.name[0].toUpperCase() + f.name.substring(1)),
+                  ),
               ],
               selected: {_frequency},
-              onSelectionChanged: _busy ? null : (s) => setState(() => _frequency = s.first),
+              onSelectionChanged: _busy
+                  ? null
+                  : (s) => setState(() => _frequency = s.first),
             ),
           ),
           const SizedBox(height: AppTheme.spacingSm),
@@ -595,7 +668,10 @@ class _AutoSaveSheetState extends State<AutoSaveSheet> {
           ),
           if (_error != null) ...[
             const SizedBox(height: AppTheme.spacingSm),
-            Text(_error!, style: AppTheme.bodySmall.copyWith(color: AppTheme.errorRed)),
+            Text(
+              _error!,
+              style: AppTheme.bodySmall.copyWith(color: AppTheme.errorRed),
+            ),
           ],
           const SizedBox(height: AppTheme.spacingLg),
           PrimaryButton(

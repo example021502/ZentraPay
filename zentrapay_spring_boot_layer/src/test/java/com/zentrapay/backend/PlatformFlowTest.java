@@ -1,9 +1,10 @@
 package com.zentrapay.backend;
 
 import com.zentrapay.backend.exception.PaymentGatewayException;
-import com.zentrapay.backend.service.gateway.GatewayHttp;
-import com.zentrapay.backend.service.user.ImageHostingService;
-import com.zentrapay.backend.service.mail.MailService;
+import com.zentrapay.backend.services.gateway.GatewayHttp;
+import com.zentrapay.backend.services.LedgerOperations;
+import com.zentrapay.backend.services.ImageHostingService;
+import com.zentrapay.backend.services.mail.MailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.invocation.InvocationOnMock;
@@ -74,7 +75,9 @@ class PlatformFlowTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final HttpClient client = HttpClient.newHttpClient();
 
-    /** "Paystack /transfer" -> the reply to give. Anything not listed is refused, like a real 4xx. */
+    /**
+     * "Paystack /transfer" -> the reply to give. Anything not listed is refused, like a real 4xx.
+     */
     private final Map<String, Supplier<String>> gatewayReplies = new ConcurrentHashMap<>();
     private final List<String> gatewayCalls = new CopyOnWriteArrayList<>();
 
@@ -797,7 +800,7 @@ class PlatformFlowTest {
     }
 
     private String gatewayReference(Reply payment) {
-        return com.zentrapay.backend.service.payment.LedgerOperations.gatewayReference(transaction(payment));
+        return LedgerOperations.gatewayReference(transaction(payment));
     }
 
     private com.zentrapay.backend.entity.TransactionModel transaction(Reply payment) {

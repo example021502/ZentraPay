@@ -1,7 +1,7 @@
 package com.zentrapay.backend.repository;
 
 import com.zentrapay.backend.entity.ChallengesModel;
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;

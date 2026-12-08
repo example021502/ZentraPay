@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:zentrapay_application/core/utils/Common/Utils.dart';
 import 'package:zentrapay_application/features/home/repository/cache_home_data.dart';
 import 'package:zentrapay_application/features/home/repository/cache_user_services_data.dart';
 import 'package:zentrapay_application/core/theme/app_theme.dart';
@@ -141,17 +142,17 @@ class _HomeWalletMainState extends State<HomeWalletMain> {
                     .map(
                       (t) => {
                         'title': t.receiverName,
-                        'time': t.completedAt,
+                        'time': formatDateTime(t.createdAt),
                         // Signed amount straight from the backend — the "+"/"-"
                         // sign drives the icon and amount color downstream
                         // (TransactionListItem, AmountText).
                         'amount': t.amount,
                         'icon': t.status.toLowerCase() == "failed"
                             ? Icons.close_rounded
-                            : t.isCredit
+                            : t.isInbound
                             ? Icons.call_received_rounded
                             : Icons.call_made_rounded,
-                        'type': t.transactionType,
+                        'type': t.type,
                         'success': t.status,
                         // Full record so the details sheet can offer
                         // "Send Again" and show the real status/reference.

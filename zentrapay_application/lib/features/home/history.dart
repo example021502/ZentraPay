@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:zentrapay_application/core/models/transaction.dart';
 import 'package:zentrapay_application/core/theme/app_theme.dart';
 import 'package:zentrapay_application/features/home/repository/cache_home_data.dart';
-import 'package:zentrapay_application/core/utils/Common/format_date_time_string.dart';
+import 'package:zentrapay_application/core/utils/Common/utils.dart';
 import 'package:zentrapay_application/features/home/HomePayments/retry_payment_flow.dart';
 import 'package:zentrapay_application/features/home/HomePayments/send_again_flow.dart';
 import 'package:zentrapay_application/main.dart';
@@ -201,7 +201,7 @@ class _PaymentHistoryState extends State<PaymentHistory> {
     final displayName = transaction.receiverName;
     // completedAt arrives as an ISO-8601 string; format it first so the row
     // matches the "YYYY-MM-DD • HH:mm" style used by home_transactions.
-    final date = formatDateTimeString(transaction.completedAt);
+    final date = formatDateTime(transaction.createdAt);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12.0),
@@ -305,7 +305,7 @@ class _PaymentHistoryState extends State<PaymentHistory> {
                 transaction.failureReason.trim().isNotEmpty)
               _detailRow("Reason", transaction.failureReason),
             _detailRow("Reference", transaction.txnRef),
-            _detailRow("Date", formatDateTimeString(transaction.completedAt)),
+            _detailRow("Date", formatDateTime(transaction.createdAt)),
             const SizedBox(height: 16),
             if (canRetry(transaction)) ...[
               SizedBox(

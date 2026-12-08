@@ -1,3 +1,5 @@
+import 'package:zentrapay_application/core/utils/Common/Utils.dart';
+
 class AppCard {
   final String cardId;
   final String name;
@@ -62,8 +64,8 @@ class UserCard {
   final bool nfcEnabled;
   final bool qrEnabled;
   final String status;
-  final String issuedAt;
-  final String updatedAt;
+  final DateTime? issuedAt;
+  final DateTime? updatedAt;
 
   UserCard({
     required this.id,
@@ -101,8 +103,8 @@ class UserCard {
     nfcEnabled: json['nfcEnabled'] ?? false,
     qrEnabled: json['qrEnabled'] ?? false,
     status: json['status'] ?? 'active',
-    issuedAt: json['issuedAt'] ?? "",
-    updatedAt: json['updatedAt'] ?? "",
+    issuedAt: parseDateTime(json['issuedAt']?.toString() ?? ""),
+    updatedAt: parseDateTime(json['updatedAt']?.toString() ?? ""),
   );
 
   UserCard copyWith({bool? nfcEnabled, bool? qrEnabled}) => UserCard(

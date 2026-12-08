@@ -1,6 +1,6 @@
 package com.zentrapay.backend.dto.zgrow;
 
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -11,9 +11,10 @@ import java.util.UUID;
  * relying on the package-private one Lombok's {@code @Builder} generates.
  */
 public record ChallengesTargetResponseDTO(
-    UUID id,
-    BigDecimal targetAmount,
-    Datatypes.RewardType rewardType,
-    String rewardValue,
-    Integer tierLevel
-) {}
+        UUID id,
+        BigDecimal targetAmount,
+        Datatypes.RewardType rewardType,
+        String rewardValue,
+        Integer tierLevel
+) {
+}

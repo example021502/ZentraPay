@@ -1,7 +1,6 @@
 package com.zentrapay.backend.security;
 
-import com.zentrapay.backend.service.common.Datatypes;
-import lombok.Data;
+import com.zentrapay.backend.services.common.Datatypes;
 
 import java.security.Principal;
 import java.util.UUID;
@@ -38,6 +37,7 @@ public record AuthenticatedUser(
     public String getFirstName() {
         return firstName;
     }
+
     public String getLastName() {
         return lastName;
     }

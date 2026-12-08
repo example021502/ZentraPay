@@ -1,6 +1,6 @@
 package com.zentrapay.backend.entity;
 
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
@@ -77,7 +77,7 @@ public class BanksModel {
     // Controls whether this bank/channel is currently available for selection and payouts.
     @Enumerated(EnumType.STRING)
     @Column(name = "active", nullable = false)
-    private Datatypes.AccountStatus active = Datatypes.AccountStatus.ACTIVE;
+    private boolean active = true;
 
     // Timestamp when the record was first created.
     @CreationTimestamp

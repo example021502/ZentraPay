@@ -164,7 +164,7 @@ class ZRemitFormState extends State<ZRemitForm> {
   /// they hold an account in it (any held currency while that is unknown).
   List<String> get _sourceCurrencies {
     final accounts = WalletsRepository.instance.data?.fiatAccounts ?? const [];
-    final held = accounts.map((a) => a.currencyCode).toSet();
+    final held = accounts.map((a) => a.currency).toSet();
     if (_homeCurrency.isEmpty) return held.toList();
     return held.where((c) => c.toUpperCase() == _homeCurrency).toList();
   }
@@ -179,7 +179,7 @@ class ZRemitFormState extends State<ZRemitForm> {
     if (_homeCurrency.isNotEmpty) return options.first;
     final defaults = WalletsRepository.instance.data!.fiatAccounts
         .where((a) => a.isDefault)
-        .map((a) => a.currencyCode);
+        .map((a) => a.currency);
     return defaults.isNotEmpty ? defaults.first : options.first;
   }
 
@@ -287,7 +287,8 @@ class ZRemitFormState extends State<ZRemitForm> {
         detail: "${payee.destinationName} · ${payee.accountNumber}",
         countryCode: payee.countryCode,
         nameConfirmed: payee.nameConfirmed,
-        verificationToken: (payee.recipient['verificationToken'] ?? '').toString(),
+        verificationToken: (payee.recipient['verificationToken'] ?? '')
+            .toString(),
         gatewayId: payee.gatewayId,
         bankId: bank.bankId,
         bankCode: bank.bankCode,
@@ -309,7 +310,8 @@ class ZRemitFormState extends State<ZRemitForm> {
         detail: "${payee.destinationName} · ${payee.accountNumber}",
         countryCode: payee.countryCode,
         nameConfirmed: payee.nameConfirmed,
-        verificationToken: (payee.recipient['verificationToken'] ?? '').toString(),
+        verificationToken: (payee.recipient['verificationToken'] ?? '')
+            .toString(),
         gatewayId: payee.gatewayId,
         phoneNumber: payee.accountNumber,
         momoProviderId: momo.providerId,
@@ -646,7 +648,10 @@ class ZRemitFormState extends State<ZRemitForm> {
             borderRadius: BorderRadius.circular(AppTheme.radiusLg),
             child: InputDecorator(
               decoration: _decoration(
-                suffix: Icon(Icons.keyboard_arrow_down, color: AppTheme.gray500),
+                suffix: Icon(
+                  Icons.keyboard_arrow_down,
+                  color: AppTheme.gray500,
+                ),
               ),
               child: Text(
                 _country?.countryName ?? "Select a country",
@@ -663,7 +668,11 @@ class ZRemitFormState extends State<ZRemitForm> {
           _label("Currency"),
           InputDecorator(
             decoration: _decoration(
-              suffix: Icon(Icons.lock_outline, size: 18, color: AppTheme.gray500),
+              suffix: Icon(
+                Icons.lock_outline,
+                size: 18,
+                color: AppTheme.gray500,
+              ),
             ),
             child: Text(
               _destinationCurrency.isEmpty
@@ -693,7 +702,8 @@ class ZRemitFormState extends State<ZRemitForm> {
               isSearching: _searching,
               searchResult: _results,
               onChanged: _onSearchChanged,
-              hintText: "Search people, banks, mobile money in ${_country!.countryName}...",
+              hintText:
+                  "Search people, banks, mobile money in ${_country!.countryName}...",
               onSelectUser: _onSelectUser,
               onSelectBillProvider: (_) {},
               onSelectBank: _onSelectBank,
@@ -715,7 +725,11 @@ class ZRemitFormState extends State<ZRemitForm> {
               decoration: _decoration(
                 hint: "Full name on the wallet",
                 suffix: recipient.nameConfirmed
-                    ? const Icon(Icons.verified, color: AppTheme.successGreen, size: 20)
+                    ? const Icon(
+                        Icons.verified,
+                        color: AppTheme.successGreen,
+                        size: 20,
+                      )
                     : null,
               ),
               validator: (val) => val == null || val.trim().length < 2
@@ -723,15 +737,13 @@ class ZRemitFormState extends State<ZRemitForm> {
                   : null,
             ),
             const SizedBox(height: 6),
-            Text(
-              switch (recipient.type) {
-                'USER' => "Taken from their ZentraPay profile.",
-                _ when recipient.nameConfirmed =>
-                  "Taken from the account when it was verified with the bank / network.",
-                _ => "This network did not share the owner's name - type it exactly as on the wallet.",
-              },
-              style: AppTheme.bodySmall.copyWith(color: AppTheme.gray500),
-            ),
+            Text(switch (recipient.type) {
+              'USER' => "Taken from their ZentraPay profile.",
+              _ when recipient.nameConfirmed =>
+                "Taken from the account when it was verified with the bank / network.",
+              _ =>
+                "This network did not share the owner's name - type it exactly as on the wallet.",
+            }, style: AppTheme.bodySmall.copyWith(color: AppTheme.gray500)),
           ],
           const SizedBox(height: AppTheme.spacingLg),
           _label("You send"),
@@ -892,7 +904,9 @@ class _CountrySheetState extends State<_CountrySheet> {
     final height = MediaQuery.of(context).size.height * 0.7;
     return Container(
       height: height,
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       decoration: BoxDecoration(
         color: AppTheme.surface,
         borderRadius: BorderRadius.vertical(
@@ -930,37 +944,40 @@ class _CountrySheetState extends State<_CountrySheet> {
             child: Material(
               type: MaterialType.transparency,
               child: shown.isEmpty
-                ? Center(
-                    child: Text(
-                      widget.countries.isEmpty
-                          ? "No destination countries available."
-                          : "No match.",
-                      style: AppTheme.bodySmall.copyWith(
-                        color: AppTheme.gray500,
-                      ),
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: shown.length,
-                    itemBuilder: (_, i) {
-                      final c = shown[i];
-                      final isSelected =
-                          c.countryCode == widget.selected?.countryCode;
-                      return ListTile(
-                        title: Text(c.countryName, style: AppTheme.labelLarge),
-                        subtitle: Text(
-                          c.defaultCurrencyCode,
-                          style: AppTheme.bodySmall.copyWith(
-                            color: AppTheme.gray500,
-                          ),
+                  ? Center(
+                      child: Text(
+                        widget.countries.isEmpty
+                            ? "No destination countries available."
+                            : "No match.",
+                        style: AppTheme.bodySmall.copyWith(
+                          color: AppTheme.gray500,
                         ),
-                        trailing: isSelected
-                            ? Icon(Icons.check_circle, color: AppTheme.brand)
-                            : null,
-                        onTap: () => Navigator.pop(context, c),
-                      );
-                    },
-                  ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: shown.length,
+                      itemBuilder: (_, i) {
+                        final c = shown[i];
+                        final isSelected =
+                            c.countryCode == widget.selected?.countryCode;
+                        return ListTile(
+                          title: Text(
+                            c.countryName,
+                            style: AppTheme.labelLarge,
+                          ),
+                          subtitle: Text(
+                            c.defaultCurrencyCode,
+                            style: AppTheme.bodySmall.copyWith(
+                              color: AppTheme.gray500,
+                            ),
+                          ),
+                          trailing: isSelected
+                              ? Icon(Icons.check_circle, color: AppTheme.brand)
+                              : null,
+                          onTap: () => Navigator.pop(context, c),
+                        );
+                      },
+                    ),
             ),
           ),
         ],

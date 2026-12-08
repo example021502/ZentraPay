@@ -1,3 +1,5 @@
+import 'package:zentrapay_application/core/utils/Common/Utils.dart';
+
 class VoiceCommandResult {
   final String commandId;
   final String commandType; // VOICE | CHAT
@@ -10,7 +12,7 @@ class VoiceCommandResult {
   final String? fraudReason;
   final int? durationMs;
   final double? confidence;
-  final String createdAt;
+  final DateTime? createdAt;
 
   VoiceCommandResult({
     required this.commandId,
@@ -42,6 +44,6 @@ class VoiceCommandResult {
         fraudReason: json['fraudReason']?.toString(),
         durationMs: (json['durationMs'] as num?)?.toInt(),
         confidence: (json['confidence'] as num?)?.toDouble(),
-        createdAt: json['createdAt']?.toString() ?? '',
+        createdAt: parseDateTime(json['createdAt']?.toString() ?? ''),
       );
 }

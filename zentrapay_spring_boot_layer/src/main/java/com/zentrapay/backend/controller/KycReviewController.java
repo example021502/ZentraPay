@@ -1,6 +1,5 @@
 package com.zentrapay.backend.controller;
 
-import com.zentrapay.backend.dto.ReviewOfficer.ApproveKycDocumentResponse;
 import com.zentrapay.backend.dto.ReviewOfficer.DetailedUserInformationDTO;
 import com.zentrapay.backend.dto.ReviewOfficer.Requests.ApproveKycDocumentsRequest;
 import com.zentrapay.backend.dto.ReviewOfficer.Requests.RejectKycDocumentsRequest;
@@ -8,8 +7,8 @@ import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.entity.KYCDocumentModel;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.common.Datatypes;
-import com.zentrapay.backend.service.user.KycDocumentsServices;
+import com.zentrapay.backend.services.common.Datatypes;
+import com.zentrapay.backend.services.KycDocumentsServices;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.ResponseEntity;

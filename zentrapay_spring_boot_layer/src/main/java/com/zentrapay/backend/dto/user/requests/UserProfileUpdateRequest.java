@@ -36,6 +36,9 @@ public record UserProfileUpdateRequest(
         String documentIssuingCountryCode,
         @JsonAlias("identityDocumentExpirationDate")
         LocalDate documentExpirationDate,
+        String frontImageUrl,
+        String backImageUrl,
+        String selfieImageUrl,
         @Size(max = 120, message = "Address is too long")
         String addressLine1,
         @Size(max = 120, message = "Address is too long")

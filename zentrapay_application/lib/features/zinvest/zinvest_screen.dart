@@ -83,9 +83,10 @@ class _ZInvestScreenState extends State<ZInvestScreen> {
 
   // Allocation by type and profit/loss per currency, from the real portfolio
   void _openAnalyticsSheet() {
-    final investments = (InvestmentsRepository.instance.data ?? const <Investment>[])
-        .where((i) => i.status.toUpperCase() == 'ACTIVE')
-        .toList();
+    final investments =
+        (InvestmentsRepository.instance.data ?? const <Investment>[])
+            .where((i) => i.status.toUpperCase() == 'ACTIVE')
+            .toList();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -638,8 +639,8 @@ class _InvestFormState extends State<_InvestForm> {
     final accounts = WalletsRepository.instance.data?.fiatAccounts ?? const [];
     final codes = <String>[];
     for (final a in accounts) {
-      if (a.currencyCode.isNotEmpty && !codes.contains(a.currencyCode)) {
-        codes.add(a.currencyCode);
+      if (a.currency.isNotEmpty && !codes.contains(a.currency)) {
+        codes.add(a.currency);
       }
     }
     return codes;
@@ -657,14 +658,20 @@ class _InvestFormState extends State<_InvestForm> {
     final name = _nameController.text.trim();
     final quantity = _quantityController.text.trim();
     final buyPrice = _buyPriceController.text.trim();
-    final currency = _currencyCode ?? (_currencies.isNotEmpty ? _currencies.first : null);
+    final currency =
+        _currencyCode ?? (_currencies.isNotEmpty ? _currencies.first : null);
 
     if (name.isEmpty || _cost == null) {
-      setState(() => _error = "Enter a name, a valid quantity and a buy price.");
+      setState(
+        () => _error = "Enter a name, a valid quantity and a buy price.",
+      );
       return;
     }
     if (currency == null) {
-      setState(() => _error = "You need a wallet account to invest from. Create one first.");
+      setState(
+        () => _error =
+            "You need a wallet account to invest from. Create one first.",
+      );
       return;
     }
 
@@ -695,7 +702,8 @@ class _InvestFormState extends State<_InvestForm> {
   @override
   Widget build(BuildContext context) {
     final currencies = _currencies;
-    final currency = _currencyCode ?? (currencies.isNotEmpty ? currencies.first : null);
+    final currency =
+        _currencyCode ?? (currencies.isNotEmpty ? currencies.first : null);
     final cost = _cost;
 
     return Padding(
@@ -727,7 +735,8 @@ class _InvestFormState extends State<_InvestForm> {
                 decoration: const InputDecoration(labelText: "Investment type"),
                 items: _investmentTypeLabels.entries
                     .map(
-                      (e) => DropdownMenuItem(value: e.key, child: Text(e.value)),
+                      (e) =>
+                          DropdownMenuItem(value: e.key, child: Text(e.value)),
                     )
                     .toList(),
                 onChanged: (value) {
@@ -759,12 +768,16 @@ class _InvestFormState extends State<_InvestForm> {
               if (currencies.isEmpty)
                 Text(
                   "No wallet account found yet. Create one from the home screen to invest.",
-                  style: AppTheme.bodySmall.copyWith(color: AppTheme.warningOrange),
+                  style: AppTheme.bodySmall.copyWith(
+                    color: AppTheme.warningOrange,
+                  ),
                 )
               else
                 DropdownButtonFormField<String>(
                   initialValue: currency,
-                  decoration: const InputDecoration(labelText: "Pay from (currency)"),
+                  decoration: const InputDecoration(
+                    labelText: "Pay from (currency)",
+                  ),
                   items: currencies
                       .map(
                         (code) =>
@@ -884,7 +897,9 @@ class _AnalyticsSheet extends StatelessWidget {
     final rows = <Widget>[];
     final currencies = investments.map((i) => i.currencyCode).toSet();
     for (final currency in currencies) {
-      final inCurrency = investments.where((i) => i.currencyCode == currency).toList();
+      final inCurrency = investments
+          .where((i) => i.currencyCode == currency)
+          .toList();
       final byType = <String, double>{};
       var total = 0.0;
       for (final i in inCurrency) {
@@ -912,7 +927,10 @@ class _AnalyticsSheet extends StatelessWidget {
                         style: AppTheme.bodyMedium,
                       ),
                     ),
-                    Text("${(share * 100).toStringAsFixed(0)}%", style: AppTheme.labelLarge),
+                    Text(
+                      "${(share * 100).toStringAsFixed(0)}%",
+                      style: AppTheme.labelLarge,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 4),

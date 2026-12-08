@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:zentrapay_application/core/theme/app_theme.dart';
-import 'package:zentrapay_application/core/utils/Common/format_date_time_string.dart';
+import 'package:zentrapay_application/core/utils/Common/utils.dart';
 import 'package:zentrapay_application/main.dart';
 
 import '../../../core/models/card.dart';
@@ -117,7 +117,7 @@ class _LinkedCardsState extends State with TickerProviderStateMixin {
                   borderRadius: BorderRadius.circular(AppTheme.radiusFull),
                 ),
                 child: Text(
-                  formatDateTimeString(createdAt),
+                  formatDateTime(createdAt),
                   style: AppTheme.whiteBodySmall.copyWith(fontSize: 10),
                 ),
               ),

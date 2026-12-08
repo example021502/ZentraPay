@@ -15,8 +15,8 @@ String buildAccountQrPayload(FiatAccount account, UserQRInfo? info) {
   final userName = "${info.firstName} ${info.lastName}".trim();
   return 'zentrapay://pay?'
       'zentag=${Uri.encodeComponent(account.zentag)}'
-      '&currency=${Uri.encodeComponent(account.currencyCode)}'
-      '&accountId=${Uri.encodeComponent(account.accountId)}'
+      '&currency=${Uri.encodeComponent(account.currency)}'
+      '&accountId=${Uri.encodeComponent(account.id)}'
       '&userId=${Uri.encodeComponent(info.userId)}'
       '&name=${Uri.encodeComponent(userName)}'
       '&email=${Uri.encodeComponent(info.email)}'
@@ -240,7 +240,7 @@ class _ReceiveSheetState extends State<ReceiveSheet> {
   }
 
   Widget _buildAccountCard(FiatAccount account, UserQRRepository userRepo) {
-    final showQr = account.isDefault || _expanded.contains(account.accountId);
+    final showQr = account.isDefault || _expanded.contains(account.id);
 
     return AppCard(
       padding: const EdgeInsets.all(AppTheme.spacingLg),
@@ -256,7 +256,7 @@ class _ReceiveSheetState extends State<ReceiveSheet> {
                       children: [
                         Flexible(
                           child: Text(
-                            account.accountName,
+                            account.label,
                             style: AppTheme.labelLarge,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -288,7 +288,7 @@ class _ReceiveSheetState extends State<ReceiveSheet> {
                     ),
                     const SizedBox(height: AppTheme.spacingXs),
                     Text(
-                      "${account.currencyCode} • ${account.zentag}",
+                      "${account.currency} • ${account.zentag}",
                       style: AppTheme.bodyMedium.copyWith(
                         color: AppTheme.gray500,
                       ),
@@ -300,9 +300,9 @@ class _ReceiveSheetState extends State<ReceiveSheet> {
                 TextButton.icon(
                   onPressed: () => setState(() {
                     if (showQr) {
-                      _expanded.remove(account.accountId);
+                      _expanded.remove(account.id);
                     } else {
-                      _expanded.add(account.accountId);
+                      _expanded.add(account.id);
                     }
                   }),
                   icon: Icon(

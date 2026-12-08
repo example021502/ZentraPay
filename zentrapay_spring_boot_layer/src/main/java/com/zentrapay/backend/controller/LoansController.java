@@ -4,7 +4,7 @@ import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.loan.LoanDTOs.*;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.loan.LoanService;
+import com.zentrapay.backend.services.LoanService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

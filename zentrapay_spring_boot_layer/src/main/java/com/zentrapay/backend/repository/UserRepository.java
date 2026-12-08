@@ -2,7 +2,7 @@ package com.zentrapay.backend.repository;
 
 import com.zentrapay.backend.dto.search.UserSearchDTO;
 import com.zentrapay.backend.entity.UserModel;
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -38,7 +38,7 @@ public interface UserRepository extends JpaRepository<UserModel, UUID> {
                 OR u.phoneNumber LIKE CONCAT('%', :query, '%'))
               AND UPPER(u.countryCode) = UPPER(:countryCode)
               AND u.id <> :userId
-              AND u.status = com.zentrapay.backend.service.common.Datatypes.UserStatus.ACTIVE
+              AND u.status = com.zentrapay.backend.services.common.Datatypes.UserStatus.ACTIVE
             """)
     List<UserSearchDTO> searchByQueryAndCountryCode(@Param("query") String query,
                                                     @Param("countryCode") String countryCode,
@@ -69,7 +69,7 @@ public interface UserRepository extends JpaRepository<UserModel, UUID> {
               AND UPPER(u.countryCode) <> UPPER(:countryCode)
               AND UPPER(u.countryCode) IN :supportedCountries
               AND u.id <> :userId
-              AND u.status = com.zentrapay.backend.service.common.Datatypes.UserStatus.ACTIVE
+              AND u.status = com.zentrapay.backend.services.common.Datatypes.UserStatus.ACTIVE
             """)
     List<UserSearchDTO> searchByQueryOutsideCountry(@Param("query") String query,
                                                     @Param("countryCode") String countryCode,

@@ -1,8 +1,6 @@
 package com.zentrapay.backend.dto.bank;
 
-import com.zentrapay.backend.service.common.Datatypes;
-import jakarta.persistence.Column;
-import org.hibernate.annotations.CreationTimestamp;
+import com.zentrapay.backend.services.common.Datatypes;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;

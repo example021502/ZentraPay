@@ -4,7 +4,7 @@ import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.search.ContactResponseDTO;
 import com.zentrapay.backend.dto.search.SearchRequestDTO;
 import com.zentrapay.backend.dto.search.SearchResponseDTO;
-import com.zentrapay.backend.service.search.SearchContactsService;
+import com.zentrapay.backend.services.SearchContactsService;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;

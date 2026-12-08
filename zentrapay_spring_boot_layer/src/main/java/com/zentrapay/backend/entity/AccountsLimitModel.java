@@ -1,5 +1,6 @@
 package com.zentrapay.backend.entity;
 
+import com.zentrapay.backend.services.common.Datatypes;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
@@ -25,13 +26,17 @@ public class AccountsLimitModel {
     @Column(name = "limit_amount", nullable = false, precision = 19, scale = 4)
     private BigDecimal limit;
 
+    // ISO currency code such as KES, NGN, or GHS.
+    @Column(name = "currency_code", nullable = false, length = 3)
+    private String currencyCode;
+
     // Display name of the bank or mobile-money institution.
     @Column(name = "kyc_tier", nullable = false)
     private short kycTier;
 
-    // ISO currency code such as KES, NGN, or GHS.
-    @Column(name = "currency_code", nullable = false, length = 3)
-    private String currencyCode;
+    // Transaction direction
+    @Column(name = "direction", nullable = false, length = 3)
+    private Datatypes.TransactionDirection direction;
 
     // Date created
     @CreationTimestamp

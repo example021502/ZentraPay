@@ -1,11 +1,11 @@
 package com.zentrapay.backend.controller;
 
 import com.zentrapay.backend.dto.common.ApiResponse;
-import com.zentrapay.backend.dto.payment.PaymentChannelDTO;
+import com.zentrapay.backend.dto.transaction.PaymentChannelDTO;
 import com.zentrapay.backend.dto.gateway.ResolveAccountResponseDTO;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.payment.PaymentChannelsService;
+import com.zentrapay.backend.services.PaymentChannelsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;

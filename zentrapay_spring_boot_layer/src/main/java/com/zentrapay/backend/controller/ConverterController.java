@@ -4,8 +4,10 @@ import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.converter.ConverterDTOs.*;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.fx.ConverterService;
+
 import java.math.BigDecimal;
+
+import com.zentrapay.backend.services.fx.ConverterService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -18,7 +20,7 @@ import java.util.List;
  * <pre>
  * GET  /api/converter/rates?base=GHS   live rates from one currency to all others
  * GET  /api/converter/quote?from=&to=&amount=   what a conversion would give
- * POST /api/converter/convert                   convert between my accounts (moves money)
+ * POST /api/converter/convert between my accounts (moves money)
  * GET  /api/converter/history          my recent conversions
  * </pre>
  */

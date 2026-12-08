@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:zentrapay_application/core/theme/app_theme.dart';
 import 'package:zentrapay_application/main.dart';
-import 'package:zentrapay_application/core/utils/Common/format_date_time_string.dart';
+import 'package:zentrapay_application/core/utils/Common/utils.dart';
 import 'package:zentrapay_application/features/Settings/widgets/section_label.dart';
 import 'package:zentrapay_application/features/Settings/widgets/settings_card.dart';
 
@@ -146,7 +146,7 @@ class SecuritySection extends StatelessWidget {
                     style: TextStyle(fontSize: 12, color: AppColors.textBlack),
                   ),
                 Text(
-                  formatDateTimeString(item['time']?.toString()),
+                  item['time'],
                   style: TextStyle(fontSize: 11, color: AppColors.textBlack),
                 ),
               ],

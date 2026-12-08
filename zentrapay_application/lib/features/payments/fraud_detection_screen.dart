@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:zentrapay_application/core/models/security.dart';
 import 'package:zentrapay_application/core/theme/app_theme.dart';
 import 'package:zentrapay_application/core/theme/section_header.dart';
-import 'package:zentrapay_application/core/utils/Common/format_date_time_string.dart';
+import 'package:zentrapay_application/core/utils/Common/utils.dart';
 import 'package:zentrapay_application/features/Settings/repository/cache_settings_data.dart';
 
 /// Security Alerts (fraud detection). Laid out like the main sections: the
@@ -232,7 +232,7 @@ class _FraudDetectionScreenState extends State<FraudDetectionScreen> {
                 ],
                 const SizedBox(height: 2),
                 Text(
-                  formatDateTimeString(alert.createdAt),
+                  formatDateTime(alert.createdAt),
                   style: AppTheme.bodySmall.copyWith(color: AppTheme.gray500),
                 ),
               ],

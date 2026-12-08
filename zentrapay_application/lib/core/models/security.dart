@@ -1,3 +1,5 @@
+import 'package:zentrapay_application/core/utils/Common/Utils.dart';
+
 /// The user's settings row (`GET /api/secure/status`): security toggles plus
 /// app preferences. Immutable — an optimistic change is a [copyWith] copy.
 class SecuritySettings {
@@ -61,7 +63,7 @@ class FraudAlert {
   final String message;
   final String severity;
   final bool isResolved;
-  final String createdAt;
+  final DateTime? createdAt;
 
   FraudAlert({
     required this.alertId,
@@ -78,7 +80,7 @@ class FraudAlert {
     message: json['message'] ?? '',
     severity: json['severity'] ?? 'LOW',
     isResolved: json['isResolved'] ?? false,
-    createdAt: json['createdAt'] ?? '',
+    createdAt: parseDateTime(json['createdAt'] ?? ''),
   );
 }
 
@@ -88,7 +90,7 @@ class LoginHistoryEntry {
   final String? deviceInfo;
   final String? location;
   final bool success;
-  final String createdAt;
+  final DateTime? createdAt;
 
   LoginHistoryEntry({
     required this.loginId,
@@ -106,6 +108,6 @@ class LoginHistoryEntry {
         deviceInfo: json['deviceInfo'],
         location: json['location'],
         success: json['success'] ?? true,
-        createdAt: json['createdAt'] ?? '',
+        createdAt: parseDateTime(json['createdAt'] ?? ''),
       );
 }

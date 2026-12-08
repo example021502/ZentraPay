@@ -5,7 +5,7 @@ import com.zentrapay.backend.dto.voice.VoiceDTOs.VoiceCommandRequestDTO;
 import com.zentrapay.backend.dto.voice.VoiceDTOs.VoiceCommandResponseDTO;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.voice.ZVoiceService;
+import com.zentrapay.backend.services.ZVoiceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

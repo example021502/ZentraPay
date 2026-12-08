@@ -1,6 +1,6 @@
 package com.zentrapay.backend.dto.zgrow;
 
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 
 import java.time.LocalDateTime;
 

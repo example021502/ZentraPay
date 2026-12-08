@@ -1,6 +1,6 @@
 package com.zentrapay.backend.security;
 
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -31,7 +31,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return path.equals("/api/users/register")
                 || path.equals("/api/users/login")
                 // Refresh must work on an expired-but-validly-signed token (API contract §1);
-                // UsersService#refresh performs its own signature validation via
+                // UsersServices#refresh performs its own signature validation via
                 // JwtService#parseAllowExpired, so this filter must not reject it first.
                 || path.equals("/api/users/refresh")
                 || path.equals("/api/payments/paystack/webhook")

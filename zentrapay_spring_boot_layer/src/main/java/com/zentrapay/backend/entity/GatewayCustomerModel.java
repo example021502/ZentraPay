@@ -1,15 +1,15 @@
 package com.zentrapay.backend.entity;
 
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JavaType;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -54,11 +54,10 @@ public class GatewayCustomerModel {
     private String phoneNumber;
 
     @Column(name = "active", nullable = false)
-    private boolean active;
+    private boolean active = true;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "metadata", columnDefinition = "jsonb")
-    private String metadata;
+    @Column(name = "metadata")
+    private Map<String, Object> metadata;
 
     @CreationTimestamp
     @Column(name = "created_at")

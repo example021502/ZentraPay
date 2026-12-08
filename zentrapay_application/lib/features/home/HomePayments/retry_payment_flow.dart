@@ -12,10 +12,12 @@ import 'package:zentrapay_application/features/payments/repository/cache_payment
 /// new transfer is needed (the full account number is never stored).
 bool canRetry(AppTransaction transaction) {
   final status = transaction.status.trim().toUpperCase();
-  final type = transaction.transactionType.trim().toUpperCase();
+  final type = transaction.type.trim().toUpperCase();
   return transaction.isDebit &&
       (status == 'FAILED' || status == 'EXPIRED') &&
-      (type == 'P2P_TRANSFER' || type == 'CASH_OUT_BANK' || type == 'CASH_OUT_MOMO');
+      (type == 'P2P_TRANSFER' ||
+          type == 'CASH_OUT_BANK' ||
+          type == 'CASH_OUT_MOMO');
 }
 
 bool _retryInFlight = false;
@@ -35,7 +37,7 @@ Future<void> retryFailedTransaction({
     final RetryCheck check;
     try {
       check = await LoadingOverlay.run(
-        () => PaymentsService.checkRetry(transaction.transactionId),
+        () => PaymentsService.checkRetry(transaction.id),
         message: 'Checking the payment…',
       );
     } catch (e) {
@@ -44,7 +46,10 @@ Future<void> retryFailedTransaction({
         context: context,
         status: TransactionResultStatus.error,
         title: "Couldn't check the payment",
-        message: _messageOf(e, "We couldn't check this payment right now. Please try again."),
+        message: _messageOf(
+          e,
+          "We couldn't check this payment right now. Please try again.",
+        ),
       );
       return;
     }
@@ -52,7 +57,9 @@ Future<void> retryFailedTransaction({
 
     if (!check.retryable) {
       // The reason may now be saved on the payment: show the history with it
-      TransactionsRepository.instance.ensureLoaded(forceRefresh: true).catchError((_) {});
+      TransactionsRepository.instance
+          .ensureLoaded(forceRefresh: true)
+          .catchError((_) {});
       await showTransactionResultOverlay(
         context: context,
         status: TransactionResultStatus.error,
@@ -68,7 +75,9 @@ Future<void> retryFailedTransaction({
       isDismissible: false,
       backgroundColor: Colors.transparent,
       builder: (_) => AppConfirmPinSheet(
-        name: check.receiverName.isEmpty ? transaction.receiverName : check.receiverName,
+        name: check.receiverName.isEmpty
+            ? transaction.receiverName
+            : check.receiverName,
         currencyCode: check.currencyCode,
         amount: check.amount,
       ),
@@ -77,7 +86,7 @@ Future<void> retryFailedTransaction({
 
     try {
       final result = await LoadingOverlay.run(
-        () => PaymentsService.retry(transaction.transactionId, pin),
+        () => PaymentsService.retry(transaction.id, pin),
         message: 'Sending your money…',
       );
       WalletsRepository.instance.refresh().catchError((_) => null);
@@ -87,14 +96,18 @@ Future<void> retryFailedTransaction({
       final failed = result.isFailedStatus;
       await showTransactionResultOverlay(
         context: context,
-        status: failed ? TransactionResultStatus.error : TransactionResultStatus.success,
+        status: failed
+            ? TransactionResultStatus.error
+            : TransactionResultStatus.success,
         title: failed
             ? 'Retry failed'
             : pending
             ? 'Payment on its way'
             : 'Payment sent',
         message: failed
-            ? (result.failureReason.isNotEmpty ? result.failureReason : 'The payment could not be completed.')
+            ? (result.failureReason.isNotEmpty
+                  ? result.failureReason
+                  : 'The payment could not be completed.')
             : '${check.currencyCode} ${check.amount} sent to ${check.receiverName}.',
       );
     } catch (e) {
@@ -105,7 +118,10 @@ Future<void> retryFailedTransaction({
         context: context,
         status: TransactionResultStatus.error,
         title: 'Retry failed',
-        message: _messageOf(e, 'Something went wrong. No money was deducted from your account.'),
+        message: _messageOf(
+          e,
+          'Something went wrong. No money was deducted from your account.',
+        ),
       );
     }
   } finally {

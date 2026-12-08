@@ -5,7 +5,7 @@ import com.zentrapay.backend.dto.invest.InvestmentDTOs.InvestRequest;
 import com.zentrapay.backend.dto.invest.InvestmentDTOs.InvestmentDTO;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.invest.InvestmentService;
+import com.zentrapay.backend.services.InvestmentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

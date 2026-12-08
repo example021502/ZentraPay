@@ -12,4 +12,6 @@ public interface CountriesRepository extends JpaRepository<CountriesModel, Strin
     Optional<CountriesModel> findByCodeIgnoreCase(String code);
 
     List<CountriesModel> findByActiveTrueOrderByName();
+
+    boolean checkExistsByCodeAndActiveTrue(String countryCode);
 }

@@ -10,7 +10,7 @@ import com.zentrapay.backend.dto.savings.SavingsGoalDTOs.FreezeRequest;
 import com.zentrapay.backend.dto.savings.SavingsGoalDTOs.GoalDTO;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.savings.SavingsGoalService;
+import com.zentrapay.backend.services.savings.SavingsGoalService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

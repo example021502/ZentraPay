@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:zentrapay_application/core/models/transaction.dart';
 import 'package:zentrapay_application/core/theme/app_theme.dart';
 import 'package:zentrapay_application/core/theme/common_widgets.dart';
-import 'package:zentrapay_application/core/utils/Common/format_date_time_string.dart';
+import 'package:zentrapay_application/core/utils/Common/utils.dart';
 import 'package:zentrapay_application/features/home/HomePayments/retry_payment_flow.dart';
 import 'package:zentrapay_application/features/home/HomePayments/send_again_flow.dart';
 
@@ -34,7 +34,7 @@ class HomeTransactions extends StatelessWidget {
             final title = item["title"] ?? "Transaction";
             // `time` is the raw backend timestamp string — always format it
             // before display rather than relying on the caller to have done so.
-            final date = formatDateTimeString(item['time']?.toString());
+            final date = item['time'];
 
             // final dateTime =
             //     DateTime.tryParse(item["time"]?.toString() ?? '') ??
@@ -75,7 +75,7 @@ class HomeTransactions extends StatelessWidget {
     // on pop, but this page context stays valid for the send-again flow.
     final BuildContext pageContext = context;
     final String title = (item["title"] ?? "Transaction").toString();
-    final String time = formatDateTimeString(item['time']?.toString());
+    final String time = formatDateTime(item['time']);
     final String amount = (item["amount"] ?? "Unknown").toString();
     final String type = (item["type"] ?? "payment").toString();
     final Object? stored = item['transaction'];

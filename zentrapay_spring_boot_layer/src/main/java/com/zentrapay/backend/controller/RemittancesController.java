@@ -5,7 +5,7 @@ import com.zentrapay.backend.dto.remit.RemitQuoteResponseDTO;
 import com.zentrapay.backend.dto.remit.RemitQuoteRequestDTO;
 import com.zentrapay.backend.dto.remit.RemitRequestDTO;
 import com.zentrapay.backend.dto.remit.RemitResponseDTO;
-import com.zentrapay.backend.service.remit.RemittancesService;
+import com.zentrapay.backend.services.RemittancesService;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
 import jakarta.validation.Valid;
@@ -27,8 +27,8 @@ import java.util.Map;
  * <p>
  * POST /api/remittance/quote    -> rate, fee and amounts (valid for a few minutes)
  * POST /api/remittance/send     -> send money using a quote to a recipient in ANOTHER country
- *                                  (same-country recipients are rejected with an
- *                                  explicit message; domestic belongs to /api/payments)
+ * (same-country recipients are rejected with an
+ * explicit message; domestic belongs to /api/payments)
  * GET  /api/remittance/history  -> the caller's past sends
  * GET  /api/remittance/rates    -> FX preview (?source=GHS&destination=NGN[&amount=])
  */

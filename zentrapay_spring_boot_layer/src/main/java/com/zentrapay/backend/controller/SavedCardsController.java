@@ -1,10 +1,10 @@
 package com.zentrapay.backend.controller;
 
 import com.zentrapay.backend.dto.common.ApiResponse;
-import com.zentrapay.backend.dto.payment.SavedCardDTOs.SavedCardDTO;
+import com.zentrapay.backend.dto.response.transaction.SavedCardDTO;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.card.CardVaultService;
+import com.zentrapay.backend.services.CardVaultService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;

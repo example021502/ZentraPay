@@ -4,8 +4,8 @@ import com.zentrapay.backend.dto.bill.*;
 import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.bill.UserBillProvidersServices;
-import com.zentrapay.backend.service.bill.BillProvidersServices;
+import com.zentrapay.backend.services.UserBillProvidersServices;
+import com.zentrapay.backend.services.BillProvidersServices;
 import com.zentrapay.backend.dto.bill.LinkedBillProviderDTO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +19,7 @@ import java.util.List;
  * <pre>
  * GET  /api/bill-providers            bill provider directory (country of the signed-in user)
  * POST /api/bill-providers/validate   check a meter / smartcard / phone number before paying
- * POST /api/bill-providers/pay        pay a bill from an account
+ * POST /api/bill-providers/ pay a bill from an account
  * GET  /api/bill-providers/linked     biller accounts I have paid before
  * GET  /api/bill-providers/history    my recent bill payments
  * </pre>
@@ -32,7 +32,7 @@ public class BillProvidersController {
     private final UserBillProvidersServices userBillProvidersServices;
     private final BillProvidersServices billProvidersServices;
 
-    @GetMapping({"", "/list"})
+    @GetMapping("/list")
     public ResponseEntity<ApiResponse<List<BillProviderDTO>>> list(
             @CurrentUser AuthenticatedUser user,
             @RequestParam(required = false) String countryCode) {

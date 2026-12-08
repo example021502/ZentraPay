@@ -48,10 +48,8 @@ class BillPaymentSheet extends StatefulWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
       ),
-      builder: (_) => BillPaymentSheet(
-        providerId: providerId,
-        providerName: providerName,
-      ),
+      builder: (_) =>
+          BillPaymentSheet(providerId: providerId, providerName: providerName),
     );
     return paid == true;
   }
@@ -101,7 +99,7 @@ class _BillPaymentSheetState extends State<BillPaymentSheet> {
       try {
         final wallets = await WalletsRepository.instance.ensureLoaded();
         final accounts = wallets?.fiatAccounts ?? const [];
-        if (accounts.isNotEmpty) code = accounts.first.currencyCode;
+        if (accounts.isNotEmpty) code = accounts.first.currency;
       } catch (_) {}
     }
     if (mounted) setState(() => _currency = code);
@@ -133,14 +131,13 @@ class _BillPaymentSheetState extends State<BillPaymentSheet> {
     try {
       final response = await ApiClient().dio.post(
         '/api/bill-providers/validate',
-        data: {
-          'providerId': widget.providerId,
-          'customerReference': reference,
-        },
+        data: {'providerId': widget.providerId, 'customerReference': reference},
       );
       final data = response.data['data'];
       final valid = data is Map && data['valid'] == true;
-      final name = data is Map ? (data['customerName'] ?? '').toString().trim() : '';
+      final name = data is Map
+          ? (data['customerName'] ?? '').toString().trim()
+          : '';
       if (!mounted) return;
       setState(() {
         if (valid) {
@@ -152,7 +149,12 @@ class _BillPaymentSheetState extends State<BillPaymentSheet> {
     } catch (e) {
       if (!mounted) return;
       // The check itself failing (biller offline) must not block paying; say so plainly
-      setState(() => _checkProblem = _messageOf(e, "Couldn't check this reference right now."));
+      setState(
+        () => _checkProblem = _messageOf(
+          e,
+          "Couldn't check this reference right now.",
+        ),
+      );
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -329,7 +331,9 @@ class _BillPaymentSheetState extends State<BillPaymentSheet> {
             AppTextField(
               controller: _amountController,
               labelText: _currency.isEmpty ? 'Amount' : 'Amount ($_currency)',
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
             ),
             const SizedBox(height: AppTheme.spacingLg),
             SizedBox(

@@ -216,7 +216,7 @@ class PaymentsService {
   static Future<Map<String, dynamic>> payment({
     required Map<String, dynamic> payload,
   }) async {
-    final response = await _dio.post('/api/payments/initialize', data: payload);
+    final response = await _dio.post('/api/payments/pay', data: payload);
     final String message = response.data['message'] ?? 'Payment successful';
     if (response.data['success'] == true && response.data['data'] != null) {
       // _applyTransactionResult hands back the parsed AppTransaction; the
@@ -239,7 +239,9 @@ class PaymentsService {
   /// failed payment still valid? No PIN, nothing moves. When a party is no longer valid the backend
   /// keeps that reason on the failed payment.
   static Future<RetryCheck> checkRetry(String transactionId) async {
-    final response = await _dio.post('/api/payments/retry/$transactionId/check');
+    final response = await _dio.post(
+      '/api/payments/retry/$transactionId/check',
+    );
     return RetryCheck.fromJson(
       Map<String, dynamic>.from(response.data['data'] as Map),
     );

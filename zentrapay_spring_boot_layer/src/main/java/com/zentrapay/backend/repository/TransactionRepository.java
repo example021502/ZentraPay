@@ -1,7 +1,7 @@
 package com.zentrapay.backend.repository;
 
 import com.zentrapay.backend.entity.TransactionModel;
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -47,5 +47,7 @@ public interface TransactionRepository extends JpaRepository<TransactionModel, U
     Optional<TransactionModel> findByIdForUpdate(@Param("id") UUID id);
 
     // Idempotency keys are stored per user (see IdempotencyKeys)
-    Optional<TransactionModel> findByIdempotencyKey(String idempotencyKey);
+    Optional<TransactionModel> findBySenderIdAndIdempotencyKey(UUID senderId, String idempotencyKey);
+
+    TransactionModel getTransactionBySenderIdAndIdempotencyKey(UUID senderId, String idempotencyKey);
 }

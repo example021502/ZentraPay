@@ -1,7 +1,7 @@
 package com.zentrapay.backend.repository;
 
 import com.zentrapay.backend.entity.BillProviderModel;
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;

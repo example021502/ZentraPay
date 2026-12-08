@@ -133,8 +133,8 @@ class _WalletAccountData {
   });
 
   factory _WalletAccountData.fromFiat(FiatAccount a) => _WalletAccountData(
-    name: a.accountName,
-    currencyCode: a.currencyCode,
+    name: a.label,
+    currencyCode: a.currency,
     balance: a.balance.toStringAsFixed(2),
   );
 

@@ -58,7 +58,7 @@ class WalletsRepository with ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await _dio.get('/api/wallet/balances');
+      final response = await _dio.get('/api/accounts/all');
       _data = WalletsAccountsSnapshot.fromJson(
         Map<String, dynamic>.from(response.data['data'] as Map),
       );
@@ -513,12 +513,8 @@ class TransactionsRepository extends ChangeNotifier {
     _syncing = true;
     try {
       final result = await _fetchPage(0);
-      final freshIds = {
-        for (final t in result.content) t.transactionId.trim(),
-      };
-      final older = _items.where(
-        (t) => !freshIds.contains(t.transactionId.trim()),
-      );
+      final freshIds = {for (final t in result.content) t.id.trim()};
+      final older = _items.where((t) => !freshIds.contains(t.id.trim()));
       final merged = [...result.content, ...older];
       _items
         ..clear()
@@ -601,6 +597,7 @@ class TransactionsRepository extends ChangeNotifier {
       '/api/history',
       queryParameters: {'page': page, 'size': 20},
     );
+    print("=========== HISTORY:: ${response.data()} =============");
     return TransactionPage.fromJson(response.data['data']);
   }
 
@@ -613,11 +610,11 @@ class TransactionsRepository extends ChangeNotifier {
   /// refetch. (The Recent Payments strip on Pay still collapses repeated
   /// counterparties itself — see `_recentPayments` in pay.dart.)
   void prepend(AppTransaction transaction) {
-    final String txnId = transaction.transactionId.trim();
+    final String txnId = transaction.id.trim();
     final bool hasUsableId =
         txnId.isNotEmpty && txnId.toLowerCase() != 'undefined';
     final bool alreadyListed = hasUsableId
-        ? _items.any((item) => item.transactionId.trim() == txnId)
+        ? _items.any((item) => item.id.trim() == txnId)
         // Fallback for responses that carried no id: same-contact dedupe as
         // before, so a malformed row can't spam the list either.
         : _items.any((item) => _sameContact(item, transaction));
@@ -626,7 +623,7 @@ class TransactionsRepository extends ChangeNotifier {
       notifyListeners();
     } else if (hasUsableId) {
       // Same transaction again (a retried request, a webhook): take its latest status
-      final index = _items.indexWhere((i) => i.transactionId.trim() == txnId);
+      final index = _items.indexWhere((i) => i.id.trim() == txnId);
       if (index >= 0) {
         _items[index] = transaction;
         notifyListeners();

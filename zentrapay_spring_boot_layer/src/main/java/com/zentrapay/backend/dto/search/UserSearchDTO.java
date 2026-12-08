@@ -1,6 +1,6 @@
 package com.zentrapay.backend.dto.search;
 
-import com.zentrapay.backend.service.common.Datatypes;
+import com.zentrapay.backend.services.common.Datatypes;
 
 import java.util.UUID;
 
@@ -12,4 +12,5 @@ public record UserSearchDTO(
         String phoneNumber,
         String zentag,
         Datatypes.UserType type
-) {}
+) {
+}

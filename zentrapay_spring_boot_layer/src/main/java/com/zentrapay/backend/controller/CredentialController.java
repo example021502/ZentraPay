@@ -4,7 +4,7 @@ import com.zentrapay.backend.dto.common.ApiResponse;
 import com.zentrapay.backend.dto.user.CredentialDTOs.*;
 import com.zentrapay.backend.security.AuthenticatedUser;
 import com.zentrapay.backend.security.CurrentUser;
-import com.zentrapay.backend.service.user.CredentialService;
+import com.zentrapay.backend.services.CredentialService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

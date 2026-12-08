@@ -62,7 +62,7 @@ class _PaySectionMainState extends State<PaySectionMain> {
           ? 'id:$id'
           : (name.isNotEmpty)
           ? 'name:$name'
-          : 'txn:${transaction.transactionId}';
+          : 'txn:${transaction.id}';
       unique.putIfAbsent(key, () => transaction);
     }
     return unique.values.take(5).toList();
@@ -241,18 +241,6 @@ class _PaySectionMainState extends State<PaySectionMain> {
                               "countryCode": user.countryCode,
                               "type": user.userType,
                             };
-
-                            // CONSTRUCTING THE DESTINATION ------ COMMNENTEND FOR NOW
-                            // final String? zentrapayId =
-                            //     dotenv.env["zentrapay_id"];
-                            // Map<String, dynamic> destination = {
-                            //   "accountIdentifier": user.phoneNumber,
-                            //   "accountName":
-                            //       "${user.firstName} ${user.lastName}",
-                            //   "checkoutType": "zentrapay_app",
-                            //   "channelCode": zentrapayId ?? "zentrapay_app",
-                            //   "countryCode": user.countryCode,
-                            // };
 
                             await makePayment.processPayment(
                               context: context,

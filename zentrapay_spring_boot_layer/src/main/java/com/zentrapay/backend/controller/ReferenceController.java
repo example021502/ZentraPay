@@ -5,7 +5,7 @@ import com.zentrapay.backend.dto.reference.BankDTO;
 import com.zentrapay.backend.dto.reference.CountryDTO;
 import com.zentrapay.backend.dto.reference.CurrencyDTO;
 import com.zentrapay.backend.dto.reference.ProviderCategoryDTO;
-import com.zentrapay.backend.service.reference.ReferenceService;
+import com.zentrapay.backend.services.ReferenceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;

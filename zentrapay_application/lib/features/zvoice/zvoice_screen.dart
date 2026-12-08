@@ -8,7 +8,7 @@ import 'package:zentrapay_application/core/models/security.dart';
 import 'package:zentrapay_application/core/models/voice_command.dart';
 import 'package:zentrapay_application/core/theme/app_theme.dart';
 import 'package:zentrapay_application/core/theme/section_header.dart';
-import 'package:zentrapay_application/core/utils/Common/format_date_time_string.dart';
+import 'package:zentrapay_application/core/utils/Common/utils.dart';
 import 'package:zentrapay_application/core/utils/notifier.dart';
 import 'package:zentrapay_application/features/Settings/repository/cache_settings_data.dart';
 import 'package:zentrapay_application/features/zvoice/repository/cache_zvoice_data.dart';
@@ -596,7 +596,7 @@ class _TalkTabState extends State<_TalkTab>
           ),
           const SizedBox(height: AppTheme.spacingSm),
           Text(
-            "Saved to Activity · ${formatDateTimeString(latest.createdAt)}",
+            "Saved to Activity · ${formatDateTime(latest.createdAt)}",
             style: AppTheme.bodySmall.copyWith(color: AppTheme.gray500),
           ),
         ],
@@ -856,7 +856,7 @@ class _ActivityTile extends StatelessWidget {
     final accent = flagged ? AppTheme.errorRed : AppTheme.brand;
     final reply = (command.responseText ?? '').trim();
     final meta = <String>[
-      formatDateTimeString(command.createdAt),
+      formatDateTime(command.createdAt),
       if (command.durationMs != null)
         "${(command.durationMs! / 1000).toStringAsFixed(1)}s",
       if (command.confidence != null)
@@ -1059,7 +1059,7 @@ class _SafetyTab extends StatelessWidget {
                         title: c.fraudReason?.isNotEmpty == true
                             ? c.fraudReason!
                             : c.transcript,
-                        subtitle: formatDateTimeString(c.createdAt),
+                        subtitle: formatDateTime(c.createdAt),
                       ),
                     )
                     .toList(),
@@ -1098,7 +1098,7 @@ class _SafetyTab extends StatelessWidget {
                             : _severityColor(a.severity),
                         title: _humanize(a.alertType),
                         subtitle:
-                            "${a.isResolved ? 'Secure' : a.severity} · ${formatDateTimeString(a.createdAt)}",
+                            "${a.isResolved ? 'Secure' : a.severity} · ${formatDateTime(a.createdAt)}",
                       ),
                     )
                     .toList(),

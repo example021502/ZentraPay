@@ -4,7 +4,7 @@ import 'package:zentrapay_application/core/models/converter.dart';
 import 'package:zentrapay_application/core/models/reference_data.dart';
 import 'package:zentrapay_application/core/theme/app_theme.dart';
 import 'package:zentrapay_application/core/theme/common_widgets.dart';
-import 'package:zentrapay_application/core/utils/Common/format_date_time_string.dart';
+import 'package:zentrapay_application/core/utils/Common/utils.dart';
 import 'package:zentrapay_application/core/utils/notifier.dart';
 import 'package:zentrapay_application/features/home/new_wallet.dart';
 import 'package:zentrapay_application/features/home/repository/cache_home_data.dart';
@@ -721,7 +721,14 @@ class _ConversionHistoryState extends State<_ConversionHistory> {
         builder: (context, _) {
           final repo = ConverterHistoryRepository.instance;
           final items = [...?repo.data]
-            ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+            ..sort((a, b) {
+              // Treat null dates as oldest so they sort predictably to the bottom
+              final aDate =
+                  a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+              final bDate =
+                  b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+              return bDate.compareTo(aDate); // Newest first
+            });
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -817,7 +824,7 @@ class _HistoryTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  formatDateTimeString(entry.createdAt),
+                  formatDateTime(entry.createdAt),
                   style: AppTheme.bodySmall.copyWith(color: AppTheme.gray500),
                 ),
               ],

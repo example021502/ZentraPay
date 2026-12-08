@@ -1,39 +1,42 @@
 class FiatAccount {
-  final String accountId; // Comment: Stored as String for UUID in Dart
-  final String accountName;
-  final String currencyCode;
+  final String id; // Comment: Stored as String for UUID in Dart
   final String zentag;
+  final String currency;
+  final String status;
+  final String phoneNumber;
+  final String label;
 
   // Comment: BigDecimal in Java maps to double or num in Dart
   final double balance;
   final bool isDefault;
-  final String status;
   final DateTime createdAt;
 
   FiatAccount({
-    required this.accountId,
-    required this.accountName,
-    required this.currencyCode,
+    required this.id,
     required this.zentag,
+    required this.currency,
+    required this.status,
+    required this.phoneNumber,
+    required this.label,
     required this.balance,
     required this.isDefault,
-    required this.status,
     required this.createdAt,
   });
 
   // Comment: Factory constructor to parse JSON response from the Spring Boot API
   factory FiatAccount.fromJson(Map<String, dynamic> json) {
     return FiatAccount(
-      accountId: json['accountId'] ?? '',
-      accountName: json['accountName'] ?? '',
-      currencyCode: json['currencyCode'] ?? '',
+      id: json['id'] ?? '',
+      zentag: json['zentag'] ?? '',
+      currency: json['currency'] ?? '',
+      status: json['status'] ?? '',
+      phoneNumber: json['phoneNumber'] ?? '',
+      label: json['label'] ?? '',
       balance: (json['balance'] as num?)?.toDouble() ?? 0.0,
       isDefault: json['isDefault'] ?? false,
-      status: json['status'] ?? '',
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'])
           : DateTime.now(),
-      zentag: json["zentag"] ?? '',
     );
   }
 }
@@ -146,9 +149,8 @@ class WalletsAccountsSnapshot {
   /// Replaces (by id) or appends a fiat wallet — used to apply a POST
   /// response into the cached snapshot without a full refetch.
   WalletsAccountsSnapshot withUpsertedFiatWallet(FiatAccount account) {
-    final next =
-        fiatAccounts.where((a) => a.accountId != account.accountId).toList()
-          ..add(account);
+    final next = fiatAccounts.where((a) => a.id != account.id).toList()
+      ..add(account);
     return copyWith(fiatAccounts: next);
   }
 }
