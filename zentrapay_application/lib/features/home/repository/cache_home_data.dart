@@ -58,10 +58,11 @@ class WalletsRepository with ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await _dio.get('/api/accounts/all');
+      final response = await _dio.get('/api/wallet/all');
       _data = WalletsAccountsSnapshot.fromJson(
         Map<String, dynamic>.from(response.data['data'] as Map),
       );
+
       return _data;
     } catch (e) {
       _error = e;
@@ -136,13 +137,12 @@ class WalletsRepository with ChangeNotifier {
 
   /// Retrieves list of supported platform currencies from backend endpoint
   Future<List<SupportedCurrencies>> getSupportedCurrencies() async {
-    final response = await _dio.post('/api/wallet/supportedCurrencies');
-
+    final response = await _dio.post('/api/wallet/supported-currencies');
+    print("========= CURRENCIES:: ${response.data['data']} ==============");
     final List<dynamic> rawList = (response.data['data']) ?? [];
     final currencies = rawList
         .map((e) => SupportedCurrencies.fromJson(e as Map<String, dynamic>))
         .toList();
-
     return currencies;
   }
 }
@@ -199,7 +199,7 @@ class UserQRRepository with ChangeNotifier {
 
   /// Retrieves list of supported platform currencies from backend endpoint
   Future<List<SupportedCurrencies>> getSupportedCurrencies() async {
-    final response = await _dio.post('/api/wallet/supportedCurrencies');
+    final response = await _dio.post('/api/wallet/supported-currencies');
 
     final List<dynamic> rawList = (response.data['data']) ?? [];
     final currencies = rawList
@@ -593,11 +593,9 @@ class TransactionsRepository extends ChangeNotifier {
   }
 
   Future<TransactionPage> _fetchPage(int page) async {
-    final response = await _dio.get(
-      '/api/history',
-      queryParameters: {'page': page, 'size': 20},
-    );
-    print("=========== HISTORY:: ${response.data()} =============");
+    final response = await _dio.get('/api/wallet/history');
+    print("==================== HELLO THERE IN HISTORY ==============");
+    print("=========== HISTORY:: ${response.data['data']} =============");
     return TransactionPage.fromJson(response.data['data']);
   }
 
@@ -639,14 +637,9 @@ class TransactionsRepository extends ChangeNotifier {
   /// trimmed + case-insensitive; identifier wins over name, and two records
   /// without any usable field are treated as different contacts.
   static bool _sameContact(AppTransaction a, AppTransaction b) {
-    final aId = a.receiverId.trim().toLowerCase();
-    final bId = b.receiverId.trim().toLowerCase();
-    if (aId.isNotEmpty && bId.isNotEmpty) return aId == bId;
-
     final aName = a.receiverName.trim().toLowerCase();
     final bName = b.receiverName.trim().toLowerCase();
     if (aName.isNotEmpty && bName.isNotEmpty) return aName == bName;
-
     return false;
   }
 }
@@ -1050,10 +1043,12 @@ class BillProvidersRepository extends ChangeNotifier {
     required String customerReference,
     required String amount,
     required String currencyCode,
+    required String? idempotencyKey,
   }) async {
     final response = await _dio.post(
       '/api/bill-providers/pay',
       data: {
+        'idempotency': idempotencyKey,
         'pin': pin,
         'providerId': providerId,
         'customerReference': customerReference,
@@ -1087,7 +1082,7 @@ class CountriesRepository extends ChangeNotifier {
 
   /// The actual network call.
   Future<List<AppCountry>> fetch() async {
-    final response = await _dio.get('/api/reference/countries');
+    final response = await _dio.get('/api/countries');
     return ((response.data['data'] as List?) ?? [])
         .map((e) => AppCountry.fromJson(e))
         .toList();
@@ -1399,13 +1394,7 @@ class SearchRepository {
     // Encode as a path segment; the backend's @PathVariable decodes it back.
     final encodedQuery = Uri.encodeComponent(trimmed);
     final response = await _dio.get(
-      '/api/search/search-contacts/$encodedQuery',
-      queryParameters: {
-        'scope': international ? 'INTERNATIONAL' : 'DOMESTIC',
-        // ZRemit: only the destination country the user picked
-        if (international && country != null && country.isNotEmpty)
-          'country': country,
-      },
+      '/api/users/domestic/search-contacts/$encodedQuery',
     );
     return ContactSearchResult.fromJson(response.data['data']);
   }
@@ -1414,21 +1403,20 @@ class SearchRepository {
   /// or mobile-money network, before any money moves.
   /// [destinationType] is `BANK` or `MOBILE_MONEY`.
   static Future<VerifiedAccount> verifyAccount({
-    required String destinationType,
-    required String destinationId,
-    required String destinationCode,
+    required String institutionName,
+    required String institutionCode,
+    required String type,
     required String accountNumber,
     String? countryCode,
   }) async {
     final response = await _dio.post(
-      '/api/payments/verify-account',
+      '/api/providers/verify-account',
       data: {
-        'destinationType': destinationType,
-        if (destinationId.isNotEmpty) 'destinationId': destinationId,
-        'destinationCode': destinationCode,
+        'institutionName': institutionName,
+        'institutionCode': institutionCode,
+        'type': type,
         'accountNumber': accountNumber.trim(),
-        if (countryCode != null && countryCode.isNotEmpty)
-          'countryCode': countryCode,
+        'countryCode': countryCode,
       },
     );
     return VerifiedAccount.fromJson(

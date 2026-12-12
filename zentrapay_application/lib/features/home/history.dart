@@ -49,12 +49,10 @@ class _PaymentHistoryState extends State<PaymentHistory> {
     if (_query.isEmpty) return items;
     return items.where((t) {
       final name = (t.receiverName).toLowerCase();
-      final identifier = (t.receiverId).toLowerCase();
       final reference = (t.txnRef).toLowerCase();
       final amount = (t.amount).toLowerCase();
 
       return name.contains(_query) ||
-          identifier.contains(_query) ||
           reference.contains(_query) ||
           amount.contains(_query);
     }).toList();

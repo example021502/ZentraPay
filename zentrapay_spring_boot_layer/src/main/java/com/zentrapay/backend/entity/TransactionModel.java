@@ -11,19 +11,19 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
-import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
 // JPA Entity representing transaction history and ledger legs across ZentraPay corridors
 @Entity
 @Data // Automatically generates getters, setters, equals, hashCode, and toString
+@NoArgsConstructor // Required by JPA specification for entity instantiation
+@AllArgsConstructor // Required alongside @Builder and @NoArgsConstructor
 @Builder
-@NoArgsConstructor
-@AllArgsConstructor
 @Table(
         name = "transactions",
         indexes = {
@@ -65,32 +65,33 @@ public class TransactionModel {
     @Column(name = "transfer_code")
     private String transferCode;
 
-    // INTERNATION OR NATIONAL TRANSACTION
-    @Column(name = "scope")
+    // International or domestic/national transaction scope
+    @Enumerated(EnumType.STRING)
+    @Column(name = "scope", length = 30)
     private Datatypes.TransactionScope scope;
 
     // Client or caller idempotency key to prevent duplicate transaction creation on retry
     @Column(name = "idempotency_key", nullable = false, unique = true, length = 120, updatable = false)
     private String idempotencyKey;
 
-    // Principal amount in the source currency
-    @Column(name = "source_amount", nullable = false, precision = 19, scale = 4, updatable = false)
+    // Principal amount in the source currency before fees
+    @Column(name = "source_amount", nullable = false, precision = 19, scale = 4)
     private BigDecimal sourceAmount;
 
-    // Principal amount in the source currency
-    @Column(name = "destination_amount", nullable = false, precision = 19, scale = 4, updatable = false)
+    // Credited amount in the destination currency after FX resolution
+    @Column(name = "destination_amount", nullable = false, precision = 19, scale = 4)
     private BigDecimal destinationAmount;
 
-    // ISO 4217 source currency code (e.g., KES, NGN, GHS)
-    @Column(name = "source_currency_code", nullable = false, length = 3, updatable = false)
+    // ISO 4217 source currency code (e.g., GHS, USD, NGN)
+    @Column(name = "source_currency_code", nullable = false, length = 3)
     private String sourceCurrencyCode;
 
-    // ISO 4217 destination currency code (e.g., KES, NGN, GHS)
-    @Column(name = "destination_currency_code", nullable = false, length = 3, updatable = false)
+    // ISO 4217 destination currency code (e.g., GHS, USD, NGN)
+    @Column(name = "destination_currency_code", nullable = false, length = 3)
     private String destinationCurrencyCode;
 
     // Transaction/service fee charged on this operation (defaults to zero when fee-free)
-    @Builder.Default
+    @Builder.Default // Explicit initializer prevents Lombok $default$feeAmount() compile errors
     @Column(name = "fee_amount", nullable = false, precision = 19, scale = 4, updatable = false)
     private BigDecimal feeAmount = BigDecimal.ZERO;
 
@@ -99,7 +100,7 @@ public class TransactionModel {
     private BigDecimal exchangeRate;
 
     // Applied rate id for traceability
-    @Column(name = "rate_id")
+    @Column(name = "rate_id", updatable = false)
     private UUID rateId;
 
     // Lifecycle status of the transaction (e.g., PENDING, COMPLETED, FAILED, REVERSED)
@@ -112,17 +113,18 @@ public class TransactionModel {
     @Column(name = "transaction_type", nullable = false, updatable = false)
     private Datatypes.TransactionType transactionType;
 
+    // Payment rail/method used for the transfer
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", nullable = false, updatable = false)
     private Datatypes.PaymentMethod method;
 
     // Payment gateway or provider ID used to process the transaction, if applicable
     @Enumerated(EnumType.STRING)
-    @Column(name = "gateway")
+    @Column(name = "gateway", nullable = false, updatable = false)
     private Datatypes.Gateway gateway;
 
     // Sender user ID (nullable for external/system-originated credits)
-    @Column(name = "sender_id", updatable = false)
+    @Column(name = "sender_id", updatable = false, nullable = false)
     private UUID senderId;
 
     // Snapshot of sender name at transaction time for historical receipt accuracy
@@ -153,9 +155,21 @@ public class TransactionModel {
     @Column(name = "receiver_phone_number", length = 20, updatable = false)
     private String receiverPhoneNumber;
 
+    // Source account, phone, or wallet identifier used for routing
+    @Column(name = "source_identifier", length = 100, updatable = false)
+    private String sourceIdentifier;
+
     // Target account, phone, wallet, or meter/biller identifier used for routing
     @Column(name = "destination_identifier", length = 100, updatable = false)
     private String destinationIdentifier;
+
+    // Provider name (e.g., ZENTRAPAY, PAYSTACK, FLUTTERWAVE)
+    @Column(name = "institution_name")
+    private String institutionName;
+
+    // Provider code
+    @Column(name = "institution_code")
+    private String institutionCode;
 
     // Human-readable reason or narration for the transaction
     @Column(name = "purpose", nullable = false, length = 255, updatable = false)
@@ -165,11 +179,13 @@ public class TransactionModel {
     @Column(name = "failure_reason", length = 255)
     private String failureReason;
 
-    // Transaction metadata
-    @Column(name = "metadata")
-    private Map<String, Object> metadata;
+    // Structured JSONB transaction metadata
+    @Builder.Default // Defaults to an empty map when built without explicit metadata
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "metadata", columnDefinition = "jsonb", nullable = false)
+    private Map<String, Object> metadata = new HashMap<>();
 
-    // Optimistic lock version to guard against concurrent status/webhook updates
+    // Optimistic lock version managed automatically by Hibernate
     @Version
     @Column(name = "version", nullable = false)
     private Long version;
@@ -184,8 +200,8 @@ public class TransactionModel {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
+    // Refreshes the modification timestamp while letting Hibernate manage @Version
     public void isUpdated() {
-        setVersion(version + 1);
         setUpdatedAt(LocalDateTime.now());
     }
 }

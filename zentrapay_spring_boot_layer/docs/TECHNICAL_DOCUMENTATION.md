@@ -80,7 +80,7 @@ All responses are wrapped in `ApiResponse<T>`: `{ "success": bool, "data": T | n
 "message": string }`. All routes below require a valid `Authorization: Bearer
 <token>` header unless marked **public**.
 
-### `/api/users` — `UserController`
+### `/api/users` — `UsersController`
 
 | Method | Path          | Auth param                            | Notes                    |
 |--------|---------------|---------------------------------------|--------------------------|
@@ -165,7 +165,7 @@ All responses are wrapped in `ApiResponse<T>`: `{ "success": bool, "data": T | n
 
 | Method | Path                       | Auth param       | Notes                                                                   |
 |--------|----------------------------|------------------|-------------------------------------------------------------------------|
-| GET    | `/status`                  | `Authentication` | real per-user `SecuritySettingsModel`                                   |
+| GET    | `/status`                  | `Authentication` | real per-user `SettingsModel`                                           |
 | POST   | `/biometric/enable`        | `Authentication` |                                                                         |
 | GET    | `/fraud-alerts`            | `Authentication` | real query, currently always empty (no fraud-detection source wired up) |
 | GET    | `/login-history`           | `Authentication` | real query, currently always empty (no login-capture source wired up)   |

@@ -84,7 +84,7 @@ public class AccountsModel {
     // Optimistic lock version to prevent lost updates during concurrent balance or status changes.
     @Version
     @Column(name = "version", nullable = false)
-    private Long version;
+    private Long version = 1L;
 
     // Timestamp when the virtual account was created.
     @CreationTimestamp
@@ -95,4 +95,9 @@ public class AccountsModel {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
+    public void isUpdated() {
+        setVersion(version + 1L);
+        setUpdatedAt(LocalDateTime.now());
+    }
 }

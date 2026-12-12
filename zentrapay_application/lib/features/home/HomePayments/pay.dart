@@ -56,13 +56,13 @@ class _PaySectionMainState extends State<PaySectionMain> {
     final unique = <String, AppTransaction>{};
     for (final transaction in TransactionsRepository.instance.items) {
       if (!canSendAgain(transaction)) continue;
-      final id = transaction.receiverId.trim().toLowerCase();
+      final id = transaction.id;
       final name = transaction.receiverName.trim().toLowerCase();
       final key = (id.isNotEmpty)
           ? 'id:$id'
           : (name.isNotEmpty)
           ? 'name:$name'
-          : 'txn:${transaction.id}';
+          : 'txn:${transaction.idempotency}';
       unique.putIfAbsent(key, () => transaction);
     }
     return unique.values.take(5).toList();
@@ -113,15 +113,11 @@ class _PaySectionMainState extends State<PaySectionMain> {
   /// A bank or mobile-money network was picked: collect the account number,
   /// have the payment providers confirm who owns it, and only then go on to
   /// Enter Amount -> PIN -> POST /api/payments/initialize.
-  Future<void> _onSelectExternal({
-    Banks? bank,
-    MobileMoneyProvider? mobileMoney,
-  }) async {
+  Future<void> _onSelectExternal(Provider provider) async {
     if (_payInFlight) return;
     final payee = await showVerifyPayeeSheet(
       context: context,
-      bank: bank,
-      mobileMoney: mobileMoney,
+      provider: provider,
     );
     if (payee == null || !mounted) return;
 
@@ -129,7 +125,7 @@ class _PaySectionMainState extends State<PaySectionMain> {
       context: context,
       recipientNameForUI: payee.displayName,
       recipientMap: payee.recipient,
-      channelType: payee.kind == PayeeKind.bank ? "BANK" : "MOMO",
+      paymentType: "WITHDRAWAL",
       onStateChanged: (bool newInFlight) {
         setState(() {
           _payInFlight = newInFlight;
@@ -152,7 +148,7 @@ class _PaySectionMainState extends State<PaySectionMain> {
       context: context,
       recipientNameForUI: target.recipient['name'] as String,
       recipientMap: target.recipient,
-      channelType: "INTERNAL",
+      paymentType: "P2P_TRANSFER",
       // Preselect the currency the scanned QR account is denominated in so
       // the transfer lands in an account the receiver actually holds.
       preferredCurrencyCode: target.receiveCurrency,
@@ -234,12 +230,7 @@ class _PaySectionMainState extends State<PaySectionMain> {
                           onSelectUser: (SearchAppUser user) async {
                             Map<String, dynamic> recipient = {
                               "userId": user.userId,
-                              "name": "${user.firstName} ${user.lastName}",
                               "zentag": user.zentag,
-                              "accountNumber": "",
-                              "phoneNumber": user.phoneNumber,
-                              "countryCode": user.countryCode,
-                              "type": user.userType,
                             };
 
                             await makePayment.processPayment(
@@ -247,7 +238,7 @@ class _PaySectionMainState extends State<PaySectionMain> {
                               recipientNameForUI:
                                   "${user.firstName} ${user.lastName}",
                               recipientMap: recipient,
-                              channelType: "INTERNAL",
+                              paymentType: "P2P_TRANSFER",
                               onStateChanged: (bool newInFlight) {
                                 setState(() {
                                   _payInFlight = newInFlight;
@@ -255,14 +246,7 @@ class _PaySectionMainState extends State<PaySectionMain> {
                               },
                             );
                           },
-                          onSelectBillProvider: (bill) => BillPaymentSheet.show(
-                            context,
-                            providerId: bill.providerId,
-                            providerName: bill.billerName,
-                          ),
-                          onSelectBank: (bank) => _onSelectExternal(bank: bank),
-                          onSelectMobileMoney: (momo) =>
-                              _onSelectExternal(mobileMoney: momo),
+                          onSelectProvider: (p) => _onSelectExternal(p),
                         ),
                       ],
                     ),

@@ -1,10 +1,14 @@
 package com.zentrapay.backend.services.common;
 
+import com.zentrapay.backend.entity.UserModel;
+import com.zentrapay.backend.exception.ResourceNotFoundException;
+import com.zentrapay.backend.services.users.UsersServices;
 import lombok.RequiredArgsConstructor;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Locale;
 import java.util.UUID;
 
 @RequiredArgsConstructor
@@ -12,7 +16,21 @@ public class Utils {
 
     public static String getInternalReferencePrefix = "TRANSFER_INT_";
     public static String CurrencyConversionPrefix = "CONV_";
-    public static String zentrapayReferencePrefix = "ZEN_EXT_";
+    public static String zentrapayReferencePrefix = "TRANSFER_EXT_";
+    private static UsersServices usersServices;
+
+    public static String normalizeCurrency(String c) {
+        return c.toUpperCase(Locale.ROOT);
+    }
+
+    public static void checkUserExistenceByUserId(UUID userId) {
+        UserModel u = usersServices.userFor(userId);
+        if (u == null) {
+            throw new ResourceNotFoundException("User not found.");
+        }
+    }
+
+    ;
 
     public static String getZentag(String currencyCode, String phoneNumber) {
         return phoneNumber + "_" + currencyCode + "@zentrapay";

@@ -30,6 +30,9 @@ public class CountriesModel {
     @Column(name = "name", nullable = false, length = 80)
     private String name;
 
+    @Column(name = "default_currency", nullable = false, length = 3)
+    private String defaultCurrency;
+
     @Column(name = "dial_code", length = 6)
     private String dialCode;
 

@@ -1,5 +1,6 @@
 package com.zentrapay.backend.entity;
 
+import com.zentrapay.backend.services.common.Datatypes;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
@@ -48,7 +49,7 @@ public class NotificationModel {
 
     // Event category (e.g., P2P_TRANSFER, CASH_OUT_BANK, LOAN_APPROVED, SYSTEM).
     @Column(name = "type", nullable = false, length = 30, updatable = false)
-    private String type;
+    private Datatypes.NotificationTypes type;
 
     // Correlated domain reference (e.g., zp_... transaction ref or loan ID) for deep-linking.
     @Column(name = "reference_id", length = 100, updatable = false)

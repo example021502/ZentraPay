@@ -30,7 +30,7 @@ class SecuritySettingsRepository extends ChangeNotifier {
 
   /// The actual network call.
   Future<SecuritySettings> fetch() async {
-    final response = await _dio.get('/api/secure/status');
+    final response = await _dio.get('/api/security/settings');
     return SecuritySettings.fromJson(response.data['data']);
   }
 
@@ -78,7 +78,7 @@ class SecuritySettingsRepository extends ChangeNotifier {
 
   Future<void> setBiometric(bool enabled, {String type = 'FINGERPRINT'}) async {
     final response = await _dio.post(
-      '/api/secure/biometric',
+      '/api/security/settings/update/biometric-authentication',
       data: {'enabled': enabled, 'type': type},
     );
     setData(SecuritySettings.fromJson(response.data['data']));
@@ -86,7 +86,7 @@ class SecuritySettingsRepository extends ChangeNotifier {
 
   Future<void> setTwoFactor(bool enabled, {String? method}) async {
     final response = await _dio.post(
-      '/api/secure/2fa',
+      '/api/security/settings/update/2fa',
       data: {'enabled': enabled, 'method': ?method},
     );
     setData(SecuritySettings.fromJson(response.data['data']));
@@ -94,7 +94,31 @@ class SecuritySettingsRepository extends ChangeNotifier {
 
   Future<void> setFraudProtection(bool enabled) async {
     final response = await _dio.post(
-      '/api/secure/fraud-protection',
+      '/api/security/settings/update/fraud-protection',
+      data: {'enabled': enabled},
+    );
+    setData(SecuritySettings.fromJson(response.data['data']));
+  }
+
+  Future<void> setDarkMode(bool enabled) async {
+    final response = await _dio.post(
+      '/api/security/settings/update/dark-mode',
+      data: {'enabled': enabled},
+    );
+    setData(SecuritySettings.fromJson(response.data['data']));
+  }
+
+  Future<void> setPushNotification(bool enabled) async {
+    final response = await _dio.post(
+      '/api/security/settings/update/push-notification',
+      data: {'enabled': enabled},
+    );
+    setData(SecuritySettings.fromJson(response.data['data']));
+  }
+
+  Future<void> setTransactionsAlerts(bool enabled) async {
+    final response = await _dio.post(
+      '/api/security/settings/update/transactions-alerts',
       data: {'enabled': enabled},
     );
     setData(SecuritySettings.fromJson(response.data['data']));
@@ -106,13 +130,19 @@ class SecuritySettingsRepository extends ChangeNotifier {
     bool? darkMode,
     bool? pushNotifications,
     bool? transactionAlerts,
+    bool? biometricEnabled,
+    bool? fraudProtectionEnabled,
+    bool? twoFactorEnabled,
   }) async {
     final response = await _dio.post(
-      '/api/secure/preferences',
+      '/api/security/settings/update',
       data: {
         'darkMode': ?darkMode,
         'pushNotificationsEnabled': ?pushNotifications,
         'transactionAlertsEnabled': ?transactionAlerts,
+        'biomtericEnabled': ?biometricEnabled,
+        'fraudProtectionEnabled': ?fraudProtectionEnabled,
+        'twoFactorAuthenticationEnabled': ?twoFactorEnabled,
       },
     );
     setData(SecuritySettings.fromJson(response.data['data']));
@@ -139,7 +169,7 @@ class FraudAlertsRepository extends ChangeNotifier {
 
   /// The actual network call.
   Future<List<FraudAlert>> fetch() async {
-    final response = await _dio.get('/api/secure/fraud-alerts');
+    final response = await _dio.get('/api/security/fraud-alerts');
     return ((response.data['data'] as List?) ?? [])
         .map((e) => FraudAlert.fromJson(e))
         .toList();
@@ -224,7 +254,7 @@ class LoginHistoryRepository extends ChangeNotifier {
 
   /// The actual network call.
   Future<List<LoginHistoryEntry>> fetch() async {
-    final response = await _dio.get('/api/secure/login-history');
+    final response = await _dio.get('/api/security/login-history');
     return ((response.data['data'] as List?) ?? [])
         .map((e) => LoginHistoryEntry.fromJson(e))
         .toList();

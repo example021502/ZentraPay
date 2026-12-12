@@ -42,23 +42,13 @@ class QrPaymentPayload {
     required this.userId,
     required this.zentag,
     required this.name,
-    required this.email,
-    required this.phoneNumber,
-    required this.countryCode,
-    required this.userType,
     required this.currencyCode,
-    required this.accountId,
   });
 
   final String userId;
   final String zentag;
   final String name;
-  final String email;
-  final String phoneNumber;
-  final String countryCode;
-  final String userType;
   final String currencyCode;
-  final String accountId;
 
   /// Tolerant parser: accepts the full deep link
   /// (`zentrapay://pay?zentag=…`), a bare query string (`zentag=…`) and a
@@ -90,31 +80,19 @@ class QrPaymentPayload {
     }
 
     final String zentag = params['zentag']?.trim() ?? '';
-    final String phoneNumber = params['phoneNumber']?.trim() ?? '';
     // Without at least one routing identifier there is nothing for
     // PaymentsInitializeService#_resolverReceiver to find the receiver with.
-    if (zentag.isEmpty && phoneNumber.isEmpty) return null;
+    if (zentag.isEmpty) return null;
 
     return QrPaymentPayload(
       userId: params['userId']?.trim() ?? '',
       zentag: zentag,
       name: params['name']?.trim() ?? '',
-      email: params['email']?.trim() ?? '',
-      phoneNumber: phoneNumber,
-      countryCode: params['countryCode']?.trim() ?? '',
-      userType: params['userType']?.trim() ?? '',
       currencyCode: params['currency']?.trim() ?? '',
-      accountId: params['accountId']?.trim() ?? '',
     );
   }
 
-  bool get _needsLookup =>
-      userId.isEmpty ||
-      name.isEmpty ||
-      countryCode.isEmpty ||
-      phoneNumber.isEmpty ||
-      zentag.isEmpty ||
-      userType.isEmpty;
+  bool get _needsLookup => userId.isEmpty || name.isEmpty || zentag.isEmpty;
 
   /// Turns the parsed payload into the payment recipient, falling back to a
   /// contact search when the code itself doesn't carry every field (codes
@@ -123,21 +101,17 @@ class QrPaymentPayload {
   Future<ScannedPaymentTarget> toPaymentTarget() async {
     String userId = this.userId;
     String name = this.name;
-    String phoneNumber = this.phoneNumber;
-    String countryCode = this.countryCode;
-    String userType = this.userType;
     String zentag = this.zentag;
 
     if (_needsLookup) {
       try {
-        final String query = zentag.isNotEmpty ? zentag : phoneNumber;
+        final String query = zentag.isNotEmpty ? zentag : "undefined";
         final ContactSearchResult result = await SearchRepository.search(query);
         SearchAppUser? match;
         for (final SearchAppUser u in result.appUsers) {
           final bool byZentag = zentag.isNotEmpty && u.zentag == zentag;
-          final bool byPhone =
-              phoneNumber.isNotEmpty && u.phoneNumber == phoneNumber;
-          if (byZentag || byPhone) {
+          final bool byUserId = userId.isNotEmpty && u.userId == userId;
+          if (byZentag || byUserId) {
             match = u;
             break;
           }
@@ -145,14 +119,7 @@ class QrPaymentPayload {
         if (match != null) {
           userId = userId.isNotEmpty ? userId : match.userId;
           name = name.isNotEmpty ? name : match.fullName;
-          phoneNumber = phoneNumber.isNotEmpty
-              ? phoneNumber
-              : match.phoneNumber;
-          countryCode = countryCode.isNotEmpty
-              ? countryCode
-              : match.countryCode;
           zentag = zentag.isNotEmpty ? zentag : match.zentag;
-          userType = userType.isNotEmpty ? userType : match.userType;
         }
       } catch (_) {
         // Search is best-effort (offline, cross-country, not an app user) —
@@ -168,15 +135,12 @@ class QrPaymentPayload {
         "This QR code is missing the receiver's name.",
       );
     }
-    if (countryCode.isEmpty) {
-      throw const QrScanException(
-        "This QR code is missing the receiver's country.",
-      );
+    if (zentag.isEmpty) {
+      throw const QrScanException("This QR code has no zentag to pay.");
     }
-    if (zentag.isEmpty && phoneNumber.isEmpty) {
-      throw const QrScanException(
-        "This QR code has no zentag or phone number to pay.",
-      );
+
+    if (userId.isEmpty) {
+      throw const QrScanException("This QR code is missing crucial field.");
     }
 
     return ScannedPaymentTarget(
@@ -185,9 +149,6 @@ class QrPaymentPayload {
         "name": name,
         "zentag": zentag,
         "accountNumber": "",
-        "phoneNumber": phoneNumber,
-        "countryCode": countryCode,
-        "type": userType.isNotEmpty ? userType : "APP_USER",
       },
       receiveCurrency: currencyCode,
     );

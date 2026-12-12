@@ -2,8 +2,8 @@ import 'package:zentrapay_application/core/utils/Common/utils.dart';
 
 class AppTransaction {
   final String id;
-  final String txnRef;
   final String direction;
+  final String txnRef;
   final String scope;
   final String idempotency;
   final String amount;
@@ -11,19 +11,13 @@ class AppTransaction {
   final String type;
   final String method;
   final String gateway;
-  final String senderId;
   final String senderName;
-  final String senderEmail;
-  final String senderPhoneNumber;
-  final String receiverId;
   final String receiverName;
-  final String receiverEmail;
-  final String receiverPhoneNumber;
-  final String destinationIdentifier;
   final String purpose;
   final String failureReason;
   final Map<String, Object> metadata;
   final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   AppTransaction({
     required this.id,
@@ -36,19 +30,13 @@ class AppTransaction {
     required this.type,
     required this.method,
     required this.gateway,
-    required this.senderId,
     required this.senderName,
-    required this.senderEmail,
-    required this.senderPhoneNumber,
-    required this.receiverId,
     required this.receiverName,
-    required this.receiverEmail,
-    required this.receiverPhoneNumber,
-    required this.destinationIdentifier,
     required this.purpose,
     required this.failureReason,
     required this.metadata,
     required this.createdAt,
+    required this.updatedAt,
   });
 
   factory AppTransaction.fromJson(Map<String, dynamic> json) {
@@ -66,19 +54,13 @@ class AppTransaction {
       type: (json['type']?.toString()) ?? '',
       method: (json['method']?.toString()) ?? '',
       gateway: (json['gateway']?.toString()) ?? '',
-      senderId: (json['senderId']?.toString()) ?? '',
       senderName: (json['senderName']?.toString()) ?? '',
-      senderEmail: (json['senderEmail']?.toString()) ?? '',
-      senderPhoneNumber: (json['senderPhoneNumber']?.toString()) ?? '',
-      receiverId: (json['receiverId']?.toString()) ?? '',
       receiverName: (json['receiverName']?.toString()) ?? '',
-      receiverEmail: (json['receiverEmail']?.toString()) ?? '',
-      receiverPhoneNumber: (json['receiverPhoneNumber']?.toString()) ?? '',
-      destinationIdentifier: (json['destinationIdentifier']?.toString()) ?? '',
       purpose: (json['purpose']?.toString()) ?? '',
       failureReason: (json['failureReason']?.toString()) ?? '',
       metadata: (json['metadata']) ?? Map.from({}),
       createdAt: parseDateTime(json['createdAt']),
+      updatedAt: parseDateTime(json['updatedAt']),
     );
   }
 
@@ -235,7 +217,7 @@ class TransactionPage {
 
   factory TransactionPage.fromJson(Map<String, dynamic> json) =>
       TransactionPage(
-        content: ((json['content'] as List?) ?? [])
+        content: ((json['history'] as List?) ?? [])
             .map((e) => AppTransaction.fromJson(e as Map<String, dynamic>))
             .toList(),
         page: json['page'] ?? 0,

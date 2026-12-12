@@ -89,8 +89,8 @@ public class FeeRuleModel {
     private int fxMarkupBps = 0;
 
     @Builder.Default
-    @Column(name = "is_active", nullable = false)
-    private boolean isActive = true;
+    @Column(name = "active", nullable = false)
+    private boolean active = true;
 
     @Column(name = "created_at", updatable = false, nullable = false)
     private Instant createdAt;

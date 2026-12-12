@@ -413,7 +413,8 @@ public class Datatypes {
         SECURITY_ALERT("security_alert"),
         KYC_UPDATE("kyc_update"),
         RECIPIENT_ADDED("recipient_added"),
-        SYSTEM("system");
+        SYSTEM("system"),
+        ACCOUNT_CREATION("account_creation");
 
         private final String type;
 
@@ -505,6 +506,7 @@ public class Datatypes {
     public enum UserBankConnectionStatus {
         ACTIVE("active"),
         INACTIVE("inactive"),
+        DISCONNECTED("disconnected"),
         RE_AUTH_REQUIRED("re_auth_required");
 
         private final String status;
@@ -637,6 +639,7 @@ public class Datatypes {
         FLUTTERWAVE("flutterwave"),
         PAYSTACK("paystack"),
         ONAFRIQ("onafriq"),
+        AFRILINK("afrilink"),
         INTERNAL("internal");
 
         private final String gateway;
@@ -651,16 +654,12 @@ public class Datatypes {
     public enum TransactionType {
         // Comment: Adding funds into a user's wallet from an external rail
         WALLET_FUNDING("wallet_funding"),
-
         // Comment: Disbursing funds out of a user's wallet to an external bank or mobile money rail
         WITHDRAWAL("withdrawal"),
-
         // Comment: Internal ledger transfer between two ZentraPay users
         P2P_TRANSFER("p2p_transfer"),
-
         // Comment: Cross-border transfer involving international corridors or FX conversion
         REMITTANCE("remittance"),
-
         // Comment: Paying utility, airtime, TV, or service provider bills
         BILL_PAYMENT("bill_payment"),
 

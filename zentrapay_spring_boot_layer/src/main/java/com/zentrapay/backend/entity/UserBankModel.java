@@ -9,7 +9,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.UUID;
+
 
 // Stores external bank accounts linked by a user via open banking (e.g., AfriLink) for balance viewing and funding.
 @Entity
@@ -47,13 +49,9 @@ public class UserBankModel {
     @Column(name = "balance", nullable = false, precision = 19, scale = 4)
     private BigDecimal balance = BigDecimal.ZERO;
 
-    // Timestamp when the external bank balance was last refreshed from the provider.
-    @Column(name = "balance_synced_at")
-    private LocalDateTime balanceSyncedAt;
-
-    // Optional reference to ZentraPay's internal banks catalog row.
-    @Column(name = "bank_id")
-    private UUID bankId;
+    // Owner user ID who linked this external bank account.
+    @Column(name = "currency_code", nullable = false, length = 3)
+    private String currencyCode;
 
     // Last 4 digits of the linked bank account number for UI display.
     @Column(name = "last_digits", nullable = false, length = 4)
@@ -64,41 +62,33 @@ public class UserBankModel {
     @Column(name = "connection_status", nullable = false, length = 30)
     private Datatypes.UserBankConnectionStatus connectionStatus = Datatypes.UserBankConnectionStatus.ACTIVE;
 
-    // Provider session/connection identifier used to refresh balances or initiate debits.
-    @Column(name = "connection_id", nullable = false, length = 128)
-    private String connectionId;
-
     // Marks the user's primary linked bank account (enforced at DB level via partial unique index uq_user_bank_primary_per_user).
-    @Column(name = "is_primary", nullable = false)
-    private Boolean primary = false;
+    @Column(name = "primary", nullable = false)
+    private boolean primary = false;
 
     // Optional user-chosen nickname for the linked account (e.g., "Salary"); falls back to institution/bank name when null.
-    @Column(name = "link_label", length = 120)
-    private String linkLabel;
+    @Column(name = "label", length = 120)
+    private String label;
 
     // Open-banking aggregator/provider that verified the link (e.g., AFRILINK).
     @Column(name = "provider", nullable = false, length = 30, updatable = false)
-    private String provider = "AFRILINK";
+    private Datatypes.Gateway provider = Datatypes.Gateway.AFRILINK;
 
     // Opaque account identifier assigned by the open-banking provider (e.g., AfriLink data.id).
-    @Column(name = "provider_account_id", length = 128)
+    @Column(name = "provider_account_id", nullable = false, updatable = false)
     private String providerAccountId;
 
     // Provider-specific institution/bank identifier.
-    @Column(name = "institution_id", length = 128)
-    private String institutionId;
+    @Column(name = "bank_code", nullable = false)
+    private String bankCode;
 
     // Human-readable name of the external bank/institution.
-    @Column(name = "institution_name", length = 180)
-    private String institutionName;
+    @Column(name = "bank_name", nullable = false)
+    private String bankName;
 
     // Bank account classification reported by the provider (e.g., SAVINGS, CURRENT, CHECKING).
-    @Column(name = "account_type", length = 40)
+    @Column(name = "account_type")
     private String accountType;
-
-    // ISO 4217 currency code of the linked bank account (e.g., NGN, KES, GHS).
-    @Column(name = "currency_code", length = 3)
-    private String currencyCode;
 
     // ISO country code of the linked bank account.
     @Column(name = "country_code", length = 3)
@@ -113,4 +103,60 @@ public class UserBankModel {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
+    public void isUpdated() {
+        setUpdatedAt(LocalDateTime.now());
+    }
+
+
+    public enum AccountType {
+        SAVINGS("savings"),
+        CURRENT("current"),
+        CHECKING("checking"),
+        MONEY_MARKET("money_market"),
+        FIXED_DEPOSIT("fixed_deposit"),
+        CERTIFICATE_OF_DEPOSIT("certificate_of_deposit"),
+        RECURRING_DEPOSIT("recurring_deposit"),
+        SALARY("salary"),
+        FOREIGN_CURRENCY("foreign_currency"),
+        ESCROW("escrow"),
+        MOBILE_MONEY("mobile_money"),
+        OTHER("other");
+
+        private final String value;
+
+        AccountType(String value) {
+            this.value = value;
+        }
+
+        public String getAccountType() {
+            return value;
+        }
+
+        // Comment: Safely maps external or user-supplied account type strings to enum constants
+        public static AccountType fromValue(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return OTHER;
+            }
+            String normalized = raw.trim()
+                    .toLowerCase(Locale.ROOT)
+                    .replace('-', '_')
+                    .replace(' ', '_');
+            return switch (normalized) {
+                case "savings", "saving" -> SAVINGS;
+                case "current", "currenct", "business_current" -> CURRENT;
+                case "checking", "cheque" -> CHECKING;
+                case "money_market", "mma" -> MONEY_MARKET;
+                case "fixed_deposit", "fd", "time_deposit" -> FIXED_DEPOSIT;
+                case "certificate_of_deposit", "cd" -> CERTIFICATE_OF_DEPOSIT;
+                case "recurring_deposit", "rd" -> RECURRING_DEPOSIT;
+                case "salary" -> SALARY;
+                case "foreign_currency", "fca", "domiciliary", "nre", "nro", "fcnr" -> FOREIGN_CURRENCY;
+                case "escrow", "trust" -> ESCROW;
+                case "mobile_money", "momo", "mpesa" -> MOBILE_MONEY;
+                default -> OTHER;
+            };
+        }
+    }
+
 }

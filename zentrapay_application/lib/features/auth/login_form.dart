@@ -35,7 +35,7 @@ class _LoginFormState extends State<LoginForm> {
       : MediaQuery.of(context).size.width;
 
   void loginNow() async {
-    debugPrint('LOGIN init');
+    debugPrint('===== LOGGING IN... =====');
     // Validate credentials before initiating the login process
     if (_emailController.text == "") {
       if (contact == "") {
@@ -184,7 +184,7 @@ class _LoginFormState extends State<LoginForm> {
                   style: TextStyle(
                     fontSize: isTablet ? 35 : 30,
                     fontWeight: FontWeight.bold,
-                    color: AppTheme.buttonColor,
+                    color: AppColors.main,
                     letterSpacing: 0.5,
                   ),
                 ),

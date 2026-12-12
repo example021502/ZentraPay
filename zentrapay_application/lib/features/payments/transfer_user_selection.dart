@@ -109,7 +109,7 @@ class _TransferUserSelectionState extends State<TransferUserSelection> {
   }
 
   SelectedRecipient? _recentFromTransaction(AppTransaction tx) {
-    final identifier = tx.receiverId;
+    final identifier = tx.id;
     final name = tx.receiverName;
     if (identifier.isEmpty || name.isEmpty) {
       return null;
@@ -121,8 +121,8 @@ class _TransferUserSelectionState extends State<TransferUserSelection> {
     final seen = <String>{};
     final recent = <AppTransaction>[];
     for (final tx in items) {
-      if (tx.type != 'TRANSFER_INTERNAL') continue;
-      final identifier = tx.receiverId;
+      if (tx.type != 'P2P_TRANSFER') continue;
+      final identifier = tx.id;
       if (identifier.isEmpty || !seen.add(identifier)) {
         continue;
       }

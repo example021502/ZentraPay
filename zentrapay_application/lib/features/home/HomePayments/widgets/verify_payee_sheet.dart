@@ -8,13 +8,12 @@ import 'package:zentrapay_application/core/utils/Common/account_number_rules.dar
 import 'package:zentrapay_application/features/home/repository/cache_home_data.dart';
 
 /// Which kind of external account is being paid.
-enum PayeeKind { bank, mobileMoney }
 
 /// A bank / mobile-money account the payment providers have been asked about.
 /// [recipient] is the object the payments endpoint expects under `bank` or
 /// `mobileMoney`; [displayName] is what the sender sees on the PIN sheet.
 class VerifiedPayee {
-  final PayeeKind kind;
+  final String kind;
   final String displayName;
   final String destinationName;
   final String accountNumber;
@@ -45,23 +44,20 @@ class VerifiedPayee {
 /// for a bank the names typed must match the name the bank holds.
 Future<VerifiedPayee?> showVerifyPayeeSheet({
   required BuildContext context,
-  Banks? bank,
-  MobileMoneyProvider? mobileMoney,
+  Provider provider,
 }) {
-  assert((bank == null) != (mobileMoney == null));
   return showAppOverlaySheet<VerifiedPayee>(
     context: context,
     minHeightFraction: 0.5,
     maxWidth: MediaQuery.of(context).size.width,
-    builder: (_) => _VerifyPayeeBody(bank: bank, mobileMoney: mobileMoney),
+    builder: (_) => _VerifyPayeeBody(provider),
   );
 }
 
 class _VerifyPayeeBody extends StatefulWidget {
-  final Banks? bank;
-  final MobileMoneyProvider? mobileMoney;
+  final Provider provider;
 
-  const _VerifyPayeeBody({this.bank, this.mobileMoney});
+  const _VerifyPayeeBody(this.provider);
 
   @override
   State<_VerifyPayeeBody> createState() => _VerifyPayeeBodyState();
@@ -76,11 +72,8 @@ class _VerifyPayeeBodyState extends State<_VerifyPayeeBody> {
 
   /// True when the bank's name for the account does not match the names typed.
 
-  bool get _isBank => widget.bank != null;
-  String get _destinationName =>
-      _isBank ? widget.bank!.bankName : widget.mobileMoney!.name;
-  String get _countryCode =>
-      _isBank ? widget.bank!.countryCode : widget.mobileMoney!.countryCode;
+  bool get _isBank => widget.provider.type.toUpperCase() == "BANK";
+  String get _countryCode => widget.provider.countryCode;
 
   AccountNumberRule get _rule => _isBank
       ? AccountNumberRule.forBank(_countryCode)
@@ -127,14 +120,11 @@ class _VerifyPayeeBodyState extends State<_VerifyPayeeBody> {
       _verified = null;
     });
     try {
+      Provider p = widget.provider;
       final result = await SearchRepository.verifyAccount(
-        destinationType: _isBank ? 'BANK' : 'MOBILE_MONEY',
-        destinationId: _isBank
-            ? widget.bank!.bankId
-            : widget.mobileMoney!.providerId,
-        destinationCode: _isBank
-            ? widget.bank!.bankCode
-            : widget.mobileMoney!.providerCode,
+        institutionName: p.name,
+        institutionCode: p.code,
+        type: p.type,
         accountNumber: _number,
         countryCode: _countryCode,
       );

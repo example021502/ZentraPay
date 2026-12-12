@@ -28,7 +28,7 @@ class FiatAccount {
     return FiatAccount(
       id: json['id'] ?? '',
       zentag: json['zentag'] ?? '',
-      currency: json['currency'] ?? '',
+      currency: json['currencyCode'] ?? '',
       status: json['status'] ?? '',
       phoneNumber: json['phoneNumber'] ?? '',
       label: json['label'] ?? '',
@@ -43,19 +43,10 @@ class FiatAccount {
 
 /// Represents a single supported currency configuration item.
 class SupportedCurrencies {
-  final String currencyId;
   final String currencyCode;
   final String? currencyName;
-  final String countryIsoCode;
-  final int decimalDigits;
 
-  SupportedCurrencies({
-    required this.currencyId,
-    required this.currencyCode,
-    required this.currencyName,
-    required this.countryIsoCode,
-    required this.decimalDigits,
-  });
+  SupportedCurrencies({required this.currencyCode, required this.currencyName});
 
   /// Factory constructor to parse a single JSON map into a SupportedCurrencies instance.
   // Comment: backend's SupportedCurrencyDTO has no separate currencyId — the
@@ -63,11 +54,8 @@ class SupportedCurrencies {
   // "countryCode", not "countryIsoCode".
   factory SupportedCurrencies.fromJson(Map<String, dynamic> json) =>
       SupportedCurrencies(
-        currencyId: json['currencyId'] ?? json['currencyCode'] ?? '',
-        currencyCode: json['currencyCode'] ?? '',
-        currencyName: json['currencyName'],
-        countryIsoCode: json['countryCode'] ?? json['countryIsoCode'] ?? '',
-        decimalDigits: json['decimalDigits'] ?? 2,
+        currencyCode: json['code'] ?? '',
+        currencyName: json['name'] ?? '',
       );
 }
 
@@ -80,6 +68,7 @@ class CryptoAccount {
   final String
   balance; // Comment: Maintained as String to preserve high-precision crypto decimals
   final String status;
+  final String label;
   final DateTime createdAt;
 
   CryptoAccount({
@@ -90,6 +79,7 @@ class CryptoAccount {
     required this.isDefault,
     required this.balance,
     required this.status,
+    required this.label,
     required this.createdAt,
   });
 
@@ -103,6 +93,7 @@ class CryptoAccount {
       isDefault: json['isDefault'] ?? false,
       balance: json['balance']?.toString() ?? '0',
       status: json['status'] ?? '',
+      label: json['label'] ?? '',
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'])
           : DateTime.now(),
@@ -130,10 +121,10 @@ class WalletsAccountsSnapshot {
   // list of wallets.
   factory WalletsAccountsSnapshot.fromJson(Map<String, dynamic> json) =>
       WalletsAccountsSnapshot(
-        fiatAccounts: ((json['fiatBalances'] as List?) ?? [])
+        fiatAccounts: ((json['fiatAccounts'] as List?) ?? [])
             .map((e) => FiatAccount.fromJson(e))
             .toList(),
-        cryptoAccounts: ((json['cryptoBalances'] as List?) ?? [])
+        cryptoAccounts: ((json['cryptoAccounts'] as List?) ?? [])
             .map((e) => CryptoAccount.fromJson(e))
             .toList(),
       );

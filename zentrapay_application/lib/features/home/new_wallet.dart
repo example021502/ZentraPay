@@ -184,12 +184,9 @@ class _CustomInputDialogState extends State<CustomInputDialog> {
                         child: isCrypto
                             ? const Icon(Icons.token, size: 30)
                             : CountryFlag.fromCountryCode(
-                                _selectedCurrency?.countryIsoCode.isNotEmpty ==
-                                        true
-                                    ? _selectedCurrency!.countryIsoCode
-                                    : extractCountryIsoCode(
-                                        _selectedCurrency?.currencyCode ?? 'GH',
-                                      ),
+                                extractCountryIsoCode(
+                                  _selectedCurrency?.currencyCode ?? 'GH',
+                                ),
                                 shape: const Circle(),
                                 width: 40,
                                 height: 40,
@@ -271,9 +268,7 @@ class _CustomInputDialogState extends State<CustomInputDialog> {
                   leading: isCryptoItem
                       ? const Icon(Icons.token)
                       : CountryFlag.fromCountryCode(
-                          currency.countryIsoCode.isNotEmpty
-                              ? currency.countryIsoCode
-                              : extractCountryIsoCode(currency.currencyCode),
+                          extractCountryIsoCode(currency.currencyCode),
                           shape: const Circle(),
                         ),
                   title: Text(

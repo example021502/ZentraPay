@@ -14,6 +14,7 @@ import 'package:zentrapay_application/features/wallet_topup/gateway_checkout.dar
 import 'package:zentrapay_application/features/zbanking/zbanking_screen.dart';
 import 'package:zentrapay_application/features/zgrow/zgrow_screen.dart';
 import 'package:zentrapay_application/features/zremit/zremit_screen.dart';
+import 'package:zentrapay_application/features/zvoice/zvoice_floating_button.dart';
 import 'package:zentrapay_application/main.dart';
 
 class ResponsiveNavigation extends StatefulWidget {
@@ -130,7 +131,21 @@ class _ResponsiveNavigationState extends State<ResponsiveNavigation> {
           ? const SectionAppBar()
           : (_isTablet ? null : _buildAppBar()),
       // Show bottom nav only on mobile
-      bottomNavigationBar: _isTablet ? null : _buildBottomNav(),
+      // Comment: Keeps the bottom navigation bar and ZVoiceFloatingButton pinned to the bottom and vertically centered
+      bottomNavigationBar: _isTablet
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(right: 10.0),
+              child: Row(
+                mainAxisSize: MainAxisSize.max,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: _buildBottomNav()),
+                  const SizedBox(width: 5),
+                  const ZVoiceFloatingButton(),
+                ],
+              ),
+            ),
       // IndexedStack keeps all four tabs mounted and alive at once, only
       // toggling visibility — so each tab's initState()/data-fetch runs once
       // per app session instead of re-running (and re-fetching) every time
@@ -241,7 +256,7 @@ class _ResponsiveNavigationState extends State<ResponsiveNavigation> {
 
   Widget _buildDrawer() {
     return Drawer(
-      width: MediaQuery.of(context).size.width * 0.75,
+      width: MediaQuery.of(context).size.width,
       child: Container(
         color: AppTheme.surface,
         child: Column(

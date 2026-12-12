@@ -333,7 +333,7 @@ class TabsContainerState extends State<TabsContainer>
                     show
                         ? Icons.visibility_off_outlined
                         : Icons.visibility_outlined,
-                    color: AppTheme.textBlack,
+                    color: AppTheme.primaryWhite,
                     size: 24,
                   ),
                 ),

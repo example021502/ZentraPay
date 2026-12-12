@@ -5,7 +5,6 @@ import '../../../../features/home/repository/cache_home_data.dart';
 import '../../../../features/payments/repository/cache_payments_data.dart';
 import '../../../../core/utils/Common/app_confirm_sheet.dart';
 import '../../../../core/utils/Common/enter_amount.dart';
-import '../../../../core/utils/Common/generate_transaction_id.dart';
 import '../../../../core/utils/Common/transaction_result_overlay.dart';
 import '../../../../core/models/transaction.dart';
 import '../../../../core/utils/loading_overlay.dart';
@@ -20,11 +19,11 @@ class PaymentController {
   /// Universal payload builder for all payment types.
   /// Mirrors the backend's `InitializePaymentRequestDTO` exactly:
   /// `{pin, TXN_Ref, transfer{amount,currencyCode,purpose},
-  /// appUser|bank|recipient{…}, channelType}`.
+  /// appUser|bank|recipient{…}, paymentType}`.
   Map<String, dynamic> _buildPayload({
     required String pin,
     required String idempotencyKey,
-    required String channelType,
+    required String paymentType,
     required String recipientLabel,
     required Map<String, dynamic> transfer,
     required Map<String, dynamic> recipient,
@@ -34,7 +33,7 @@ class PaymentController {
       "idempotencyKey": idempotencyKey,
       "transfer": transfer,
       recipientLabel: recipient,
-      "channelType": channelType,
+      "paymentType": paymentType,
     };
   }
 
@@ -43,7 +42,7 @@ class PaymentController {
     required BuildContext context,
     required String
     recipientNameForUI, // Used for dialogs (e.g., User Name, Bank Name)
-    required String channelType,
+    required String paymentType,
     required Map<String, dynamic> recipientMap,
     required void Function(bool) onStateChanged,
     String purpose = "",
@@ -102,14 +101,8 @@ class PaymentController {
       idempotencyKey: idempotencyKey,
       transfer: amountDetails,
       recipient: recipientMap,
-      recipientLabel: channelType == "INTERNAL"
-          ? "appUser"
-          : channelType == "BANK"
-          ? "bank"
-          : channelType == "MOMO"
-          ? "mobileMoney"
-          : "recipient",
-      channelType: channelType,
+      recipientLabel: paymentType == "INTERNAL" ? "user" : "externalRecipient",
+      paymentType: paymentType,
     );
 
     _payInFlight = true;
@@ -152,7 +145,7 @@ class PaymentController {
       final String referenceLabel = data.txnRef.trim();
       final String typeLabel = data.type.trim().isNotEmpty
           ? data.type
-          : channelType;
+          : paymentType;
       // The ledger can settle the HTTP call successfully but still report a
       // terminal status on the row (FAILED/EXPIRED) — honor it instead of
       // blindly showing the success state.

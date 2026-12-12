@@ -10,9 +10,7 @@ class PaySearchSection extends StatelessWidget {
   final ContactSearchResult searchResult;
   final ValueChanged<String> onChanged;
   final ValueChanged<SearchAppUser> onSelectUser;
-  final ValueChanged<SearchBillProvider> onSelectBillProvider;
-  final ValueChanged<Banks> onSelectBank;
-  final ValueChanged<MobileMoneyProvider> onSelectMobileMoney;
+  final ValueChanged<Provider> onSelectProvider;
   final String hintText;
 
   const PaySearchSection({
@@ -22,17 +20,12 @@ class PaySearchSection extends StatelessWidget {
     required this.searchResult,
     required this.onChanged,
     required this.onSelectUser,
-    required this.onSelectBillProvider,
-    required this.onSelectBank,
-    required this.onSelectMobileMoney,
+    required this.onSelectProvider,
     this.hintText = "Search people, banks, mobile money...",
   });
 
   bool get _hasSearchResults =>
-      searchResult.appUsers.isNotEmpty ||
-      searchResult.billProviders.isNotEmpty ||
-      searchResult.banks.isNotEmpty ||
-      searchResult.mobileMoney.isNotEmpty;
+      searchResult.appUsers.isNotEmpty || searchResult.providers.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -83,43 +76,27 @@ class PaySearchSection extends StatelessWidget {
                       children: [
                         ...searchResult.appUsers.map(
                           (u) => SearchResultTile(
-                            // Search-contacts now returns a flat profile
-                            // (no per-account zentag), so only show the
-                            // zentag when present; otherwise lean on the
-                            // contact's full name + phone.
-                            title: u.fullName.isNotEmpty ? u.fullName : u.phoneNumber,
+                            title: u.fullName.isNotEmpty
+                                ? u.fullName
+                                : u.phoneNumber,
                             // Tells two people with the same name apart
                             subtitle: u.zentag.isNotEmpty
                                 ? '@${u.zentag}'
                                 : u.phoneNumber,
                             dimmed: false,
+                            icon: Icons.person,
                             onTap: () => onSelectUser(u),
                           ),
                         ),
-                        ...searchResult.billProviders.map(
-                          (b) => SearchResultTile(
-                            title: b.billerName,
-                            subtitle: "Bill · ${b.categoryCode}",
+
+                        ...searchResult.providers.map(
+                          (p) => SearchResultTile(
+                            title: p.name,
+                            subtitle: "${p.type} · ${p.countryCode}",
                             dimmed: false,
-                            onTap: () => onSelectBillProvider(b),
-                          ),
-                        ),
-                        ...searchResult.banks.map(
-                          (b) => SearchResultTile(
-                            title: b.bankName,
-                            subtitle: "Bank · ${b.countryCode}",
-                            dimmed: false,
+                            provider: p,
                             icon: Icons.account_balance_outlined,
-                            onTap: () => onSelectBank(b),
-                          ),
-                        ),
-                        ...searchResult.mobileMoney.map(
-                          (m) => SearchResultTile(
-                            title: m.name,
-                            subtitle: "Mobile money · ${m.countryCode}",
-                            dimmed: false,
-                            icon: Icons.phone_android_outlined,
-                            onTap: () => onSelectMobileMoney(m),
+                            onTap: () => onSelectProvider(p),
                           ),
                         ),
                       ],

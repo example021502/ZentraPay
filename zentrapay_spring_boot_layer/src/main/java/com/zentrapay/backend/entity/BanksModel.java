@@ -75,7 +75,6 @@ public class BanksModel {
     private String type;
 
     // Controls whether this bank/channel is currently available for selection and payouts.
-    @Enumerated(EnumType.STRING)
     @Column(name = "active", nullable = false)
     private boolean active = true;
 

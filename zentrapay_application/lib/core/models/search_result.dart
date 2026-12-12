@@ -46,145 +46,50 @@ class SearchAppUser {
   };
 }
 
-class SearchBillProvider {
-  final String providerId;
-  final String billerCode;
-  final String billerName;
-  final String categoryCode;
-  final String countryCode;
-  final List<Map<String, dynamic>> fetchRequirement;
-  final String customerParamsSchema;
-  final String channelCode;
-  final bool isCrossBorderAllowed;
-  final String logoUrl;
-  final bool active;
-  final String userType = "bill-provider";
-
-  SearchBillProvider({
-    required this.providerId,
-    required this.billerName,
-    required this.categoryCode,
-    required this.logoUrl,
-    required this.countryCode,
-    required this.active,
-    required this.billerCode,
-    required this.channelCode,
-    required this.customerParamsSchema,
-    required this.fetchRequirement,
-    required this.isCrossBorderAllowed,
-  });
-
-  factory SearchBillProvider.fromJson(Map<String, dynamic> json) =>
-      SearchBillProvider(
-        providerId: json['providerId'] ?? '',
-        billerName: json['billerName'] ?? '',
-        // Backend BillProviderSearchDTO declares the record component
-        // "CategoryCode" (capital C) — parse the backend's key first, keeping
-        // the camelCase variant as a fallback.
-        categoryCode: json['CategoryCode'] ?? json['categoryCode'] ?? '',
-        // Backend exposes the logo under "logo", not "logoUrl".
-        logoUrl: json['logo'] ?? json['logoUrl'] ?? '',
-        countryCode: json['countryCode'] ?? '',
-        active: json['active'] ?? false,
-        billerCode: json['billerCode'] ?? '',
-        channelCode: json['channelCode'] ?? '',
-        customerParamsSchema: json['customerParamsSchema'] ?? '',
-        fetchRequirement: List<Map<String, dynamic>>.from(
-          json['fetchRequirement'] ?? [],
-        ),
-        isCrossBorderAllowed: json['isCrossBorderAllowed'] ?? false,
-      );
-}
-
-/// A bank surfaced as a funding source by search-contacts. The backend's
-/// banks list is served from the `payment_channels`/`banks` directory
-/// as {@code BankSearchDTO {bankId, bankName, bankCode, countryCode}} — the
-/// frontend model reads exactly those keys.
-class Banks {
-  final String bankId;
-  final String bankName;
-  final String bankCode;
-  final String countryCode;
-  final String userType = "bank";
-
-  Banks({
-    required this.bankId,
-    required this.bankName,
-    required this.bankCode,
-    required this.countryCode,
-  });
-
-  factory Banks.fromJson(Map<String, dynamic> json) => Banks(
-    bankId: json['bankId'] ?? '',
-    bankName: json['bankName'] ?? '',
-    bankCode: json['bankCode'] ?? '',
-    countryCode: json['countryCode'] ?? '',
-  );
-}
-
-/// A mobile-money network surfaced by search-contacts, mirroring the
-/// backend's {@code MobileMoneySearchDTO {providerId, name, providerCode,
-/// countryCode}}.
-class MobileMoneyProvider {
-  final String providerId;
+class Provider {
   final String name;
-  final String providerCode;
+  final String code;
   final String countryCode;
-  final String userType = "mobile-money";
+  final String type;
+  final String logo;
 
-  MobileMoneyProvider({
-    required this.providerId,
+  Provider({
     required this.name,
-    required this.providerCode,
+    required this.code,
     required this.countryCode,
+    required this.type,
+    required this.logo,
   });
 
-  factory MobileMoneyProvider.fromJson(Map<String, dynamic> json) =>
-      MobileMoneyProvider(
-        providerId: json['providerId']?.toString() ?? '',
-        name: json['name']?.toString() ?? '',
-        providerCode: json['providerCode']?.toString() ?? '',
-        countryCode: json['countryCode']?.toString() ?? '',
-      );
+  factory Provider.fromJson(Map<String, dynamic> json) => Provider(
+    name: json['name'] ?? '',
+    code: json['code'] ?? '',
+    countryCode: json['countryCode'] ?? '',
+    type: json['type'] ?? '',
+    logo: json['logo'] ?? '',
+  );
 }
 
 class ContactSearchResult {
   final List<SearchAppUser> appUsers;
-  final List<SearchBillProvider> billProviders;
-  final List<Banks> banks;
-  final List<MobileMoneyProvider> mobileMoney;
+  final List<Provider> providers;
 
-  ContactSearchResult({
-    required this.appUsers,
-    required this.billProviders,
-    required this.banks,
-    this.mobileMoney = const [],
-  });
+  ContactSearchResult({required this.appUsers, required this.providers});
 
   factory ContactSearchResult.fromJson(
     Map<String, dynamic> json,
   ) => ContactSearchResult(
     // Comment: backend's SearchResponseDTO field is "sender", not "senderDetails".
-    appUsers: ((json['appUsers'] as List?) ?? [])
+    appUsers: ((json['users'] as List?) ?? [])
         .map((e) => SearchAppUser.fromJson(e))
         .toList(),
-    billProviders: ((json['billProviders'] as List?) ?? [])
-        .map((e) => SearchBillProvider.fromJson(e))
-        .toList(),
-    banks: ((json['banks'] as List?) ?? [])
-        .map((e) => Banks.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    mobileMoney: ((json['mobileMoney'] as List?) ?? [])
-        .map((e) => MobileMoneyProvider.fromJson(e as Map<String, dynamic>))
+    providers: ((json['providers'] as List?) ?? [])
+        .map((e) => Provider.fromJson(e))
         .toList(),
   );
 
-  static ContactSearchResult empty() => ContactSearchResult(
-    appUsers: [],
-    billProviders: [],
-    banks: [],
-    mobileMoney: [],
-  );
+  static ContactSearchResult empty() =>
+      ContactSearchResult(appUsers: [], providers: []);
 }
 
 /// A bank / mobile-money account confirmed by the payment provider, returned

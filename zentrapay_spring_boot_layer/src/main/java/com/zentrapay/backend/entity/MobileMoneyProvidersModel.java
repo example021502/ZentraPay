@@ -48,6 +48,9 @@ public class MobileMoneyProvidersModel {
     @Column(name = "country_code", nullable = false, length = 3)
     private String countryCode;
 
+    @Column(name = "logo_url")
+    private String logoUrl;
+
     // Indicates whether this provider is currently enabled for use.
     @Column(name = "active", nullable = false)
     private Boolean active = true;

@@ -58,10 +58,10 @@ class _ZVoiceFloatingButtonState extends State<ZVoiceFloatingButton>
                 boxShadow: [
                   BoxShadow(
                     color: AppTheme.buttonColor.withValues(
-                      alpha: 0.45 + 0.3 * t,
+                      alpha: 0.40 + 0.3 * t,
                     ),
-                    blurRadius: 10 * t,
-                    spreadRadius: 1 * t,
+                    blurRadius: 8 * t,
+                    spreadRadius: 0.5 * t,
                   ),
                 ],
               ),

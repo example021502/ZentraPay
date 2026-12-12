@@ -30,7 +30,7 @@ class _PayAnywhereScreenState extends State<PayAnywhereScreen> {
       context: context,
       recipientNameForUI: target.recipient['name'] as String,
       recipientMap: target.recipient,
-      channelType: "INTERNAL",
+      paymentType: "P2P_TRANSFER",
       // Preselect the currency the scanned QR account is denominated in
       preferredCurrencyCode: target.receiveCurrency,
       onStateChanged: (bool inFlight) {

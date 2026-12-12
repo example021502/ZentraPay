@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:zentrapay_application/core/models/transaction.dart';
+import 'package:zentrapay_application/core/theme/app_theme.dart';
 import 'package:zentrapay_application/core/utils/loading_overlay.dart';
 import 'package:zentrapay_application/features/home/HomePayments/widgets/make_payment.dart';
 import 'package:zentrapay_application/features/home/repository/cache_home_data.dart';
@@ -22,9 +23,7 @@ bool get sendAgainInFlight => _sendAgainInFlight;
 /// yourself. Outgoing rows (amount signed "-") hold the real counterparty,
 /// which is the only case where re-sending makes sense.
 bool canSendAgain(AppTransaction transaction) =>
-    transaction.isDebit &&
-    transaction.type.trim().toUpperCase() == 'P2P_TRANSFER' &&
-    !transaction.isUnsuccessful;
+    transaction.isDebit && !transaction.isUnsuccessful;
 
 /// Every "pay this past counterparty again" entry point runs through here —
 /// Pay's Recent Payments strip, the History page's details sheet and the
@@ -64,13 +63,26 @@ Future<void> sendAgainFromTransaction({
 
     if (!context.mounted) return;
 
+    if (contact == null) {
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.removeCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text("Contact empty! Contact resolution failed."),
+          duration: const Duration(seconds: 3),
+          behavior: SnackBarBehavior.floating,
+          padding: EdgeInsets.all(AppTheme.spacingMd),
+        ),
+      );
+    }
+
     final _ResolvedRecipient recipient = _buildRecipient(transaction, contact);
 
     // 2. Hand over to the normal flow — Enter Amount -> PIN -> submit.
     await (controller ?? PaymentController()).processPayment(
       context: context,
       recipientNameForUI: recipient.name,
-      channelType: recipient.channelType,
+      paymentType: recipient.paymentType,
       recipientMap: recipient.payload,
       onStateChanged: onStateChanged ?? (_) {},
     );
@@ -89,22 +101,16 @@ Future<void> sendAgainFromTransaction({
 /// anything it can't parse — so only spend a round-trip when the stored row
 /// can actually satisfy it. Returns null whenever the contact can't be
 /// resolved; the caller then falls back to the stored identifiers.
-final RegExp _uuidPattern = RegExp(
-  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-);
 
 Future<Map<String, dynamic>?> _resolveContact(
   AppTransaction transaction,
 ) async {
-  final String receiverId = transaction.receiverId.trim();
-  final String type = transaction.type.trim();
-  if (type.isEmpty || !_uuidPattern.hasMatch(receiverId)) {
-    return null;
-  }
+  final String txnId = transaction.id;
+  final String idempotency = transaction.idempotency;
 
   try {
     final Map<String, dynamic> response = await SearchRepository.targetSearch(
-      '$receiverId+$type',
+      '$txnId+$idempotency',
     );
     return response.isEmpty ? null : response;
   } catch (e) {
@@ -116,14 +122,14 @@ Future<Map<String, dynamic>?> _resolveContact(
 /// The recipient payload plus display name handed to [PaymentController].
 class _ResolvedRecipient {
   const _ResolvedRecipient({
-    required this.name,
     required this.payload,
-    required this.channelType,
+    required this.paymentType,
+    required this.name,
   });
 
   final String name;
   final Map<String, dynamic> payload;
-  final String channelType;
+  final String paymentType;
 }
 
 _ResolvedRecipient _buildRecipient(
@@ -143,17 +149,10 @@ _ResolvedRecipient _buildRecipient(
     if (name.isEmpty) name = fallbackName;
     return _ResolvedRecipient(
       name: name,
-      // A UserSearchDTO-shaped contact can only come from the backend's
-      // INTERNAL branch, so the stored row was an INTERNAL transfer too.
-      channelType: "INTERNAL",
+      paymentType: "P2P_TRANSFER",
       payload: {
-        "userId": "${contact['userId'] ?? ''}",
-        "name": name,
+        "userId": contact['id'],
         "zentag": "${contact['zentag'] ?? ''}",
-        "accountNumber": "",
-        "countryCode": "${contact['countryCode'] ?? ''}",
-        "phoneNumber": "${contact['phoneNumber'] ?? ''}",
-        "type": "APP_USER",
       },
     );
   }
@@ -162,20 +161,15 @@ _ResolvedRecipient _buildRecipient(
   // transaction itself. POST /api/payments/initialize only executes INTERNAL
   // transfers and resolves the receiver by zentag first, falling back to
   // phone number — so stamp the stored counterparty contact in there.
-  final String storedPhone = (transaction.destinationIdentifier).trim();
   return _ResolvedRecipient(
     name: fallbackName,
-    channelType: "INTERNAL",
+    paymentType: "WITHDRAWAL",
     payload: {
-      "userId": transaction.receiverId.trim(),
-      "name": fallbackName,
-      "zentag": "",
-      "accountNumber": "",
-      "countryCode": "",
-      "phoneNumber": storedPhone.isNotEmpty
-          ? storedPhone
-          : transaction.id.trim(),
-      "type": "APP_USER",
+      "accountIdentifier": contact?['accountIdentifier'],
+      "accountName": contact?['accountName'] ?? fallbackName,
+      "InstitutionName": contact?['institutionName'],
+      "InstitutionCode": contact?['institutionCode'],
+      "countryCode": contact?['countryCode'],
     },
   );
 }

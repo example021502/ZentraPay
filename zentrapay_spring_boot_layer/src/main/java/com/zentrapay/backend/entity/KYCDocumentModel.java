@@ -53,8 +53,13 @@ public class KYCDocumentModel {
     private String documentIssuingCountry;
 
     // Expiration date of the identity document, if applicable.
-    @Column(name = "document_expiration_date")
-    private LocalDate documentExpirationDate;
+    @Column(name = "document_expiration_month", nullable = false)
+    private Integer documentExpirationMonth;
+
+
+    // Expiration date of the identity document, if applicable.
+    @Column(name = "document_expiration_year", nullable = false)
+    private Integer documentExpirationYear;
 
     // Overall KYC verification status for the profile (e.g., pending, verified, rejected).
     @Enumerated(EnumType.STRING)

@@ -56,8 +56,11 @@ public class GatewayCustomerModel {
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
-    @Column(name = "metadata")
+    // Transaction metadata
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "metadata", columnDefinition = "jsonb")
     private Map<String, Object> metadata;
+
 
     @CreationTimestamp
     @Column(name = "created_at")

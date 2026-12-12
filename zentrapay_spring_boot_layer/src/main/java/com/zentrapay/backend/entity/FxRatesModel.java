@@ -52,7 +52,7 @@ public class FxRatesModel {
     private BigDecimal rate;
 
     @Column(name = "source", length = 40, updatable = false)
-    private String source = "OPEN EXCHANGE RATES";
+    private String source;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

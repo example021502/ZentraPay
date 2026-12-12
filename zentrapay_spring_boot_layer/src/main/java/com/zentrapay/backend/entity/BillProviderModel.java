@@ -49,7 +49,7 @@ public class BillProviderModel {
     private String logoUrl;
 
     @Column(name = "active", nullable = false)
-    private Boolean active;
+    private boolean active;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "fetch_requirement", columnDefinition = "jsonb")

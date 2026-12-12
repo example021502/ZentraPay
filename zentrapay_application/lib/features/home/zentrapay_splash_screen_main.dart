@@ -98,7 +98,11 @@ class _ZentrapaySplashScreenMainState extends State<ZentrapaySplashScreenMain>
         }
       }
     } catch (e) {
-      debugPrint("Error reading or decoding secure storage token: $e");
+      debugPrint(
+        "===== ERROR READING OR DECODING THE STORED TOKEN : $e ======",
+      );
+      if (!mounted) return null;
+      Navigator.pushReplacementNamed(context, '/onboarding');
     }
     return null;
   }

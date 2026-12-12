@@ -62,7 +62,7 @@ Future<Map<String, dynamic>?> registerUser(Map<String, dynamic> form) async {
     return {
       "success": false,
       "message":
-          "We couldn't reach Zentrapay. Check your internet connection and try again.",
+          "Couldn't connect! Check your internet connection and try again!",
     };
   }
 }

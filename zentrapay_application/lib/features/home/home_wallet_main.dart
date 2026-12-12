@@ -39,44 +39,37 @@ class _HomeWalletMainState extends State<HomeWalletMain> {
 
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
-    return Stack(
-      children: [
-        // Pulling down on Home reloads every section of the app, not just
-        // what is on this screen.
-        RefreshIndicator(
-          color: AppTheme.primaryPink,
-          backgroundColor: AppTheme.surface,
-          onRefresh: refreshWholeApp,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.vertical,
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: Center(
-              child: Column(
-                children: [
-                  SizedBox(
-                    width: maxWidth,
-                    child: const HomeHeader(
-                      key: ValueKey("fiat_balances"),
-                      title: "You wallet balances",
-                      id: "fiat",
-                    ),
-                  ),
-                  SizedBox(height: AppTheme.spacingXl),
-                  _buildContent(isTablet),
-                ],
+    return RefreshIndicator(
+      color: AppTheme.primaryPink,
+      backgroundColor: AppTheme.surface,
+      onRefresh: refreshWholeApp,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.vertical,
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Center(
+          child: Column(
+            children: [
+              SizedBox(
+                width: maxWidth,
+                child: const HomeHeader(
+                  key: ValueKey("fiat_balances"),
+                  title: "Your wallet balances",
+                  id: "fiat",
+                ),
               ),
-            ),
+              SizedBox(height: AppTheme.spacingXl),
+              _buildContent(isTablet),
+            ],
           ),
         ),
-        // Floating AI launcher, just above the bottom navigation bar.
-        Positioned(
-          right: AppTheme.spacingMd,
-          bottom: bottomInset + 96,
-          child: const ZVoiceFloatingButton(),
-        ),
-      ],
+      ),
     );
   }
+  // Positioned(
+  //   right: AppTheme.spacingMd,
+  //   bottom: bottomInset + 96,
+  //   child: const ZVoiceFloatingButton(),
+  // ),
 
   Widget _buildContent(bool isTablet) {
     final width = isTablet ? 400.0 : MediaQuery.of(context).size.width;
@@ -141,7 +134,9 @@ class _HomeWalletMainState extends State<HomeWalletMain> {
                 history: TransactionsRepository.instance.items
                     .map(
                       (t) => {
-                        'title': t.receiverName,
+                        'title': t.isInbound
+                            ? ("From ${t.senderName}")
+                            : t.receiverName,
                         'time': formatDateTime(t.createdAt),
                         // Signed amount straight from the backend — the "+"/"-"
                         // sign drives the icon and amount color downstream
